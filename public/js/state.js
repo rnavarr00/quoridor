@@ -13,7 +13,6 @@ export const SCREENS = Object.freeze([
   'queue',
   'lobby',
   'game',
-  'gameover',
 ]);
 
 export const LIMITS = Object.freeze({
@@ -334,6 +333,7 @@ export function loadPrefs() {
   return {
     patterns: Boolean(prefs && prefs.patterns),
     highContrast: Boolean(prefs && prefs.highContrast),
+    darkMode: Boolean(prefs && prefs.darkMode),
   };
 }
 
@@ -341,6 +341,7 @@ export function savePrefs(prefs) {
   writeJSON(STORAGE_KEYS.prefs, {
     patterns: Boolean(prefs.patterns),
     highContrast: Boolean(prefs.highContrast),
+    darkMode: Boolean(prefs.darkMode),
   });
 }
 

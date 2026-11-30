@@ -75,7 +75,6 @@ class UI {
     this.lastGameState = null;
     this.lastMode = null;
     this.playerCards = new Map();
-    this.activeCardTimeEl = null;
     this.timer = {
       active: false,
       paused: false,
@@ -91,6 +90,7 @@ class UI {
     this.toastDedupe = new Map();
     this.modal = null;
     this.roomSnapshot = null;
+    this.gameOverVisible = false;
   }
 
   init(handlers = {}) {
@@ -115,6 +115,7 @@ class UI {
     const ids = [
       'connection-banner', 'connection-banner-text', 'connection-overlay', 'connection-overlay-text',
       'identity-summary', 'alias', 'alias-error', 'alias-form', 'home-connection-hint',
+      'theme-off', 'theme-on',
       'howto-toggle', 'howto-panel', 'create-form', 'create-size', 'create-max-players',
       'create-walls', 'create-walls-value', 'create-spawn', 'create-summary', 'create-error',
       'create-submit', 'create-reset', 'join-form', 'room-code', 'room-code-error', 'join-error',
@@ -127,11 +128,9 @@ class UI {
       'lobby-spawn', 'lobby-config-summary', 'lobby-reset', 'board-frame', 'game-room-code',
       'game-copy-code', 'game-status', 'game-connection-dot', 'game-status-text',
       'players-drawer-toggle', 'game-main', 'game-message', 'aside-backdrop', 'game-aside',
-      'close-aside', 'game-players', 'leave-game', 'self-avatar', 'self-name', 'self-meta',
-      'self-walls', 'self-goal',
-      'game-leave-inline', 'game-timer', 'timer-value', 'timer-fill', 'patterns-toggle',
-      'contrast-toggle', 'fullscreen-toggle', 'game-howto', 'gameover-title',
-      'gameover-announcement', 'gameover-avatar', 'gameover-winner-name', 'gameover-reason',
+      'close-aside', 'game-players', 'leave-game', 'game-timer', 'timer-value', 'timer-fill',
+      'game-howto', 'players-panel-title', 'game-live-panel', 'game-over-panel', 'gameover-title',
+      'gameover-avatar', 'gameover-winner-name', 'gameover-reason',
       'gameover-players', 'gameover-error', 'gameover-rematch', 'gameover-leave',
       'toast-region', 'modal-root', 'overlay-root',
     ];
@@ -180,6 +179,13 @@ class UI {
       button.addEventListener('click', () => {
         if (!this.aliasValid || button.disabled) return;
         this.handlers.onHomeAction?.(button.dataset.homeAction);
+      });
+    }
+
+    for (const button of [this.el.themeOff, this.el.themeOn]) {
+      button?.addEventListener('click', () => {
+        app.prefs.darkMode = button.dataset.themeOption === 'on';
+        this.applyPrefs(true);
       });
     }
 
@@ -288,15 +294,6 @@ class UI {
     this.el.asideBackdrop?.addEventListener('click', () => this.closeAside(true));
 
     this.el.leaveGame?.addEventListener('click', () => this.confirmLeaveGame());
-    this.el.gameLeaveInline?.addEventListener('click', () => this.confirmLeaveGame());
-
-    this.el.patternsToggle?.addEventListener('click', () => {
-      this.applyPrefs({ ...app.prefs, patterns: !app.prefs.patterns });
-    });
-    this.el.contrastToggle?.addEventListener('click', () => {
-      this.applyPrefs({ ...app.prefs, highContrast: !app.prefs.highContrast });
-    });
-    this.el.fullscreenToggle?.addEventListener('click', () => this.toggleFullscreen());
     this.el.gameHowto?.addEventListener('click', () => this.openHowTo());
 
     this.el.gameoverRematch?.addEventListener('click', () => this.handlers.onRematch?.());
@@ -317,8 +314,13 @@ class UI {
     this.currentScreen = name;
     for (const section of this.el.screens) section.hidden = section.dataset.screen !== name;
     document.body.dataset.screen = name;
+    if (name !== 'game' && this.gameOverVisible) this.setGamePhase(false);
     if (name !== 'game') this.stopTimer();
-    if (name !== 'game') this.closeAside(false);
+    if (name !== 'game') {
+      this.closeAside(false);
+    } else {
+      this.closeAside(false);
+    }
     if (changed && push) {
       try {
         history.pushState({ screen: name }, '', location.href);
@@ -459,18 +461,11 @@ class UI {
   updateGameConnection(status = this.connection) {
     if (!this.el.gameConnectionDot) return;
     const labels = { online: 'En línea', connecting: 'Conectando', reconnecting: 'Reconectando', offline: 'Sin conexión' };
-    this.el.gameConnectionDot.className = `connection-dot connection-dot--${status}`;
-    this.el.gameConnectionDot.title = labels[status] || '';
-    if (status !== 'online') {
-      const current = this.el.gameStatusText.textContent;
-      if (current && !current.includes('Reconectando') && !current.includes('Sin conexión')) {
-        this.el.gameStatusText.dataset.stable = current;
-        this.el.gameStatusText.textContent = status === 'offline' ? 'Sin conexión' : 'Reconectando…';
-      }
-    } else if (this.el.gameStatusText.dataset.stable) {
-      this.el.gameStatusText.textContent = this.el.gameStatusText.dataset.stable;
-      delete this.el.gameStatusText.dataset.stable;
-    }
+    const local = this.lastMode === 'local';
+    const label = local ? 'Partida local' : (labels[status] || 'Conectando');
+    this.el.gameConnectionDot.className = `connection-dot connection-dot--${local ? 'local' : status}`;
+    this.el.gameConnectionDot.title = label;
+    if (this.el.gameStatusText) this.el.gameStatusText.textContent = label;
   }
 
   updateCreateSummary() {
@@ -716,37 +711,66 @@ class UI {
     this.lastMode = options.mode || this.lastMode || 'online';
     const myId = options.myId || null;
     const players = Array.isArray(view.players) ? view.players : [];
-    const myPlayer = players.find((player) => player.id === myId) || null;
     const current = players.find((player) => player.id === view.turnPlayerId) || null;
+    const finished = view.status === 'finished';
     this.showScreen('game', { focus: false });
+    if (!window.matchMedia('(max-width: 1199px)').matches) this.el.gameAside.inert = false;
     this.gameRoomCode = options.roomCode || this.gameRoomCode;
     this.el.gameRoomCode.textContent = this.lastMode === 'local' ? 'LOCAL' : (this.gameRoomCode || '------');
     this.el.gameCopyCode.hidden = this.lastMode === 'local';
     this.el.gameRoomCode.setAttribute('aria-label', this.lastMode === 'local' ? 'Partida local' : `Código de sala ${this.gameRoomCode}`);
     this.board.render(view, {
       myId,
-      canAct: Boolean(options.canAct),
-      pending: Boolean(options.pending),
+      canAct: !finished && Boolean(options.canAct),
+      pending: !finished && Boolean(options.pending),
+      finished,
     });
-    this.renderGamePlayers(view, myId);
-    this.renderSelf(view, myId, current, options);
-    this.updateHeaderStatus(view, current, options);
-    this.updateWallControls(view, myId, options);
+    const size = view.board?.size || view.config?.size || 9;
+    this.renderGamePlayers(view, myId, size);
+    this.updateGameConnection(this.connection);
+    this.updateWallControls(view, myId, { ...options, finished });
     this.updateGameMessage(view, myId, current, options);
-    if (this.lastMode === 'local') {
+    if (finished) {
+      this.stopTimer();
       this.setTimerStatic('—');
+      this.showGameOverPanel(options.gameOver || { state: view }, options);
     } else {
-      const remaining = Number.isFinite(view.remainingSeconds) ? view.remainingSeconds : 30;
-      this.startTimer(remaining);
-      if (this.connection !== 'online') this.pauseTimer();
+      this.setGamePhase(false);
+      if (this.lastMode === 'local') {
+        this.setTimerStatic('—');
+      } else {
+        const remaining = Number.isFinite(view.remainingSeconds) ? view.remainingSeconds : 30;
+        this.startTimer(remaining);
+        if (this.connection !== 'online') this.pauseTimer();
+      }
     }
     this.updateConnectionOverlay();
   }
 
-  renderGamePlayers(view, myId) {
+  setGamePhase(finished) {
+    const visible = Boolean(finished);
+    const changed = this.gameOverVisible !== visible;
+    this.gameOverVisible = visible;
+    this.el.gameAside?.classList.toggle('is-finished', visible);
+    this.el.gameMain?.classList.toggle('is-finished', visible);
+    if (this.el.gameLivePanel) this.el.gameLivePanel.hidden = visible;
+    if (this.el.gameOverPanel) this.el.gameOverPanel.hidden = !visible;
+    if (this.el.playersPanelTitle) this.el.playersPanelTitle.textContent = visible ? 'Resultado' : 'Jugadores';
+    if (this.el.playersDrawerToggle) this.el.playersDrawerToggle.textContent = visible ? 'Resultado' : 'Jugadores';
+    if (this.el.closeAside) {
+      this.el.closeAside.setAttribute('aria-label', visible ? 'Cerrar resultado' : 'Cerrar panel de jugadores');
+    }
+    if (visible && window.matchMedia('(max-width: 1199px)').matches) {
+      this.el.gameAside.inert = false;
+      this.el.gameAside.classList.add('is-open');
+      if (this.el.asideBackdrop) this.el.asideBackdrop.hidden = false;
+    }
+    return changed;
+  }
+
+  renderGamePlayers(view, myId, size = 9) {
     this.el.gamePlayers.replaceChildren();
     this.playerCards.clear();
-    this.activeCardTimeEl = null;
     const players = [...(view.players || [])].sort((a, b) => a.colorIndex - b.colorIndex);
     const hostId = this.roomSnapshot?.hostPlayerId || null;
     const fragment = document.createDocumentFragment();
@@ -760,6 +784,7 @@ class UI {
       if (player.id === view.turnPlayerId) card.setAttribute('aria-current', 'true');
 
       const avatar = create('span', 'avatar', playerInitial(player.name));
+      avatar.style.setProperty('--player-color', colorVar(player.colorIndex));
       avatar.setAttribute('aria-hidden', 'true');
       const body = create('div', 'player-card__body');
       const name = create('p', 'player-card__name', player.name);
@@ -772,84 +797,28 @@ class UI {
       const meta = create('div', 'player-card__meta');
       meta.append(
         create('span', 'player-card__walls', `${Number(player.wallsLeft) || 0} paredes`),
-        create('span', 'player-card__time', player.id === view.turnPlayerId ? `${view.remainingSeconds ?? 30}s` : '—'),
       );
       body.appendChild(meta);
+      if (player.id === myId) {
+        body.appendChild(create('p', 'player-card__goal', goalSideLabel(player.goal, size)));
+      }
       const state = create('span', 'player-card__state', player.ghost ? 'Desconectado' : (player.id === view.turnPlayerId ? 'Turno' : ''));
       if (player.ghost) state.classList.add('is-ghost');
       card.append(avatar, body, state);
-      if (player.id === view.turnPlayerId) {
-        this.activeCardTimeEl = meta.querySelector('.player-card__time');
-      }
-      this.playerCards.set(player.id, { card, time: meta.querySelector('.player-card__time') });
+      this.playerCards.set(player.id, { card });
       fragment.appendChild(card);
     }
     this.el.gamePlayers.appendChild(fragment);
-  }
-
-  renderSelf(view, myId, current, options) {
-    const myPlayer = (view.players || []).find((player) => player.id === myId) || null;
-    if (!myPlayer) {
-      this.el.selfAvatar.textContent = '?';
-      this.el.selfAvatar.style.removeProperty('--player-color');
-      this.el.selfName.textContent = 'Espectador';
-      this.el.selfMeta.textContent = 'Estás observando la partida.';
-      this.el.selfWalls.textContent = '— paredes';
-      this.el.selfGoal.textContent = 'Meta —';
-      return;
-    }
-    this.el.selfAvatar.textContent = playerInitial(myPlayer.name);
-    this.el.selfAvatar.style.setProperty('--player-color', colorVar(myPlayer.colorIndex));
-    this.el.selfName.textContent = myPlayer.name;
-    this.el.selfName.title = myPlayer.name;
-    if (myPlayer.ghost) {
-      this.el.selfMeta.textContent = 'Estás fuera de la partida (fantasma).';
-    } else if (view.status === 'finished') {
-      this.el.selfMeta.textContent = 'Partida finalizada.';
-    } else if (view.turnPlayerId === myId) {
-      this.el.selfMeta.textContent = 'Tu turno. Elige movimiento o pared.';
-    } else if (current) {
-      this.el.selfMeta.textContent = `Turno de ${current.name}${this.lastMode === 'local' ? '' : '…'}`;
-    } else {
-      this.el.selfMeta.textContent = 'Esperando…';
-    }
-    this.el.selfWalls.textContent = `${Number(myPlayer.wallsLeft) || 0} paredes`;
-    const size = view.board?.size || view.config?.size || 9;
-    this.el.selfGoal.textContent = goalSideLabel(myPlayer.goal, size);
-    this.el.selfAvatar.classList.toggle('avatar--ghost', myPlayer.ghost);
-  }
-
-  updateHeaderStatus(view, current, options) {
-    const base = view.status === 'finished'
-      ? 'Partida finalizada'
-      : `En curso · Turno ${view.turnNumber ?? 1}${current ? ` · ${current.name}` : ''}`;
-    const connectionPrefix = this.connection === 'online'
-      ? ''
-      : (this.connection === 'offline' ? 'Sin conexión · ' : 'Reconectando · ');
-    this.el.gameStatusText.dataset.stable = `${connectionPrefix}${base}`;
-    if (this.connection === 'online' || !this.el.gameStatusText.dataset.locked) {
-      this.el.gameStatusText.textContent = `${connectionPrefix}${base}`;
-    }
-    this.updateGameConnection(this.connection);
-    if (this.lastMode === 'local') {
-      this.el.gameConnectionDot.className = 'connection-dot connection-dot--local';
-      this.el.gameConnectionDot.title = 'Partida local';
-    }
-    const drawerButton = this.el.playersDrawerToggle;
-    drawerButton.textContent = `Jugadores (${(view.players || []).length})`;
-    if (!options.myId) drawerButton.disabled = false;
   }
 
   updateWallControls(view, myId, options = {}) {
     const player = view && myId
       ? (view.players || []).find((entry) => entry.id === myId)
       : null;
-    this.el.leaveGame.disabled = Boolean(options.pending);
-    this.el.gameLeaveInline.disabled = Boolean(options.pending);
+    this.el.leaveGame.disabled = Boolean(options.pending) || Boolean(options.finished);
     if (player?.ghost) {
       this.el.leaveGame.textContent = 'Estás fuera de la partida';
       this.el.leaveGame.disabled = true;
-      this.el.gameLeaveInline.disabled = true;
     } else {
       this.el.leaveGame.textContent = 'Salir de la partida';
     }
@@ -859,7 +828,7 @@ class UI {
     if (!this.el.gameMessage) return;
     if (view.status === 'finished') {
       this.el.gameMessage.hidden = false;
-      this.el.gameMessage.textContent = 'Partida finalizada. Consulta el resultado.';
+      this.el.gameMessage.textContent = 'Partida finalizada';
       return;
     }
     if (options.waiting) {
@@ -874,13 +843,13 @@ class UI {
     this.el.gameMessage.hidden = true;
   }
 
-  setGameOverPending(pending, mode = this.lastMode) {
+  setGameOverPending(pending) {
     this.el.gameoverRematch.disabled = Boolean(pending);
     this.el.gameoverLeave.disabled = Boolean(pending);
     this.el.gameoverRematch.textContent = pending
       ? (this.lastMode === 'local' ? 'Reiniciando…' : 'Esperando revancha…')
       : 'Revancha';
-    this.el.gameoverLeave.textContent = mode === 'local' ? 'Volver a configuración' : 'Salir al inicio';
+    this.el.gameoverLeave.textContent = 'Salir al menú';
     if (!pending) this.setGameOverError(null);
   }
 
@@ -890,13 +859,10 @@ class UI {
     this.el.gameoverError.hidden = !message;
   }
 
-  renderGameOver(payload, options = {}) {
+  showGameOverPanel(payload, options = {}) {
     const state = payload?.state || this.lastGameState;
     if (!state) return;
-    this.lastGameState = state;
-    this.lastMode = options.mode || this.lastMode || 'online';
-    this.stopTimer();
-    this.showScreen('gameover');
+    const changed = this.setGamePhase(true);
     const players = [...(state.players || [])].sort((a, b) => a.colorIndex - b.colorIndex);
     const winnerId = payload?.winnerId || state.winnerId || null;
     const winner = players.find((player) => player.id === winnerId) || null;
@@ -910,9 +876,6 @@ class UI {
     else this.el.gameoverAvatar.style.removeProperty('--player-color');
     this.el.gameoverWinnerName.textContent = winnerName || 'Sin ganador';
     this.el.gameoverReason.textContent = `${reason} · Turno ${turnNumber}`;
-    this.el.gameoverAnnouncement.textContent = winnerName
-      ? `Gana ${winnerName} por ${reason} en el turno ${turnNumber}.`
-      : `Fin de la partida en el turno ${turnNumber}: ${reason}.`;
     this.setGameOverError(null);
 
     this.el.gameoverPlayers.replaceChildren();
@@ -930,21 +893,33 @@ class UI {
       nameWrap.append(avatar, create('span', '', player.name));
       if (player.id === options.myId) nameWrap.appendChild(create('span', 'badge badge--self', 'Tú'));
       nameCell.appendChild(nameWrap);
-      const wallsCell = create('td', '', String(Number(player.wallsLeft) || 0));
-      const statusCell = create('td', '', player.ghost ? 'Fantasma' : 'Activo');
-      const size = state.board?.size || state.config?.size || 9;
-      const goalCellEl = create('td', '', goalSideLabel(player.goal, size).replace(/^Meta: /, ''));
-      row.append(nameCell, wallsCell, statusCell, goalCellEl);
+      row.append(nameCell, create('td', '', String(Number(player.wallsLeft) || 0)));
       fragment.appendChild(row);
     }
     this.el.gameoverPlayers.appendChild(fragment);
-    this.setGameOverPending(Boolean(options.pending), this.lastMode);
+    this.setGameOverPending(Boolean(options.pending));
     this.el.gameoverTitle.textContent = 'Fin de la partida';
-    if (this.lastMode === 'local') {
-      this.el.gameoverLeave.textContent = 'Volver a configuración';
-    } else {
-      this.el.gameoverLeave.textContent = 'Salir al inicio';
+    this.announce(winnerName
+      ? `Gana ${winnerName} por ${reason} en el turno ${turnNumber}.`
+      : `Fin de la partida en el turno ${turnNumber}: ${reason}.`, true);
+    if (changed) {
+      requestAnimationFrame(() => this.el.gameoverTitle?.focus({ preventScroll: true }));
     }
+  }
+
+  renderGameOver(payload, options = {}) {
+    const state = payload?.state || this.lastGameState;
+    if (!state) return;
+    this.lastGameState = state;
+    this.lastMode = options.mode || this.lastMode || 'online';
+    this.renderGame(state, {
+      myId: options.myId || null,
+      mode: this.lastMode,
+      roomCode: options.roomCode || this.gameRoomCode,
+      canAct: false,
+      pending: false,
+      gameOver: payload,
+    });
   }
 
   setGameRoomCode(code) {
@@ -962,7 +937,6 @@ class UI {
     this.el.timebar?.setAttribute('aria-valuenow', '0');
     this.el.timebar?.setAttribute('aria-valuetext', text);
     this.el.gameTimer.classList.remove('is-urgent');
-    if (this.activeCardTimeEl) this.activeCardTimeEl.textContent = text;
   }
 
   startTimer(remaining = 30) {
@@ -1040,7 +1014,6 @@ class UI {
     this.el.timebar?.setAttribute('aria-valuenow', String(seconds));
     this.el.timebar?.setAttribute('aria-valuetext', `${seconds} segundos`);
     this.el.gameTimer.classList.toggle('is-urgent', seconds <= 5);
-    if (this.activeCardTimeEl) this.activeCardTimeEl.textContent = `${seconds}s`;
     if (seconds !== this.timer.lastAnnouncedSecond) {
       this.timer.lastAnnouncedSecond = seconds;
       if (seconds === 10 || seconds === 5) {
@@ -1063,8 +1036,9 @@ class UI {
 
   closeAside(restoreFocus = false) {
     if (!this.el.gameAside) return;
+    const drawerMode = window.matchMedia('(max-width: 1199px)').matches;
     this.el.gameAside.classList.remove('is-open');
-    this.el.gameAside.inert = true;
+    this.el.gameAside.inert = drawerMode;
     this.el.asideBackdrop.hidden = true;
     this.el.playersDrawerToggle?.setAttribute('aria-expanded', 'false');
     if (restoreFocus) this.el.playersDrawerToggle?.focus();
@@ -1134,20 +1108,28 @@ class UI {
     nameField.append(nameLabel, nameInput);
 
     const colorField = create('div', 'field players-setup__color');
-    const colorLabel = create('label', 'field__label sr-only', `Color del jugador ${index + 1}`);
-    colorLabel.htmlFor = `local-color-${index}`;
-    const colorSelect = create('select', 'field__input');
-    colorSelect.id = `local-color-${index}`;
-    colorSelect.dataset.localColor = String(index);
-    colorSelect.setAttribute('aria-label', `Color del jugador ${index + 1}`);
+    const colorLabel = create('span', 'field__label sr-only', `Color del jugador ${index + 1}`);
+    colorLabel.id = `local-color-label-${index}`;
+    const colorPicker = create('div', 'color-picker');
+    colorPicker.setAttribute('role', 'group');
+    colorPicker.setAttribute('aria-labelledby', colorLabel.id);
     for (let colorIndex = 0; colorIndex < PLAYER_COLOR_NAMES.length; colorIndex += 1) {
-      const option = document.createElement('option');
-      option.value = String(colorIndex);
-      option.textContent = PLAYER_COLOR_NAMES[colorIndex];
-      colorSelect.appendChild(option);
+      const colorName = PLAYER_COLOR_NAMES[colorIndex];
+      const colorInput = create('input', 'color-picker__input sr-only');
+      colorInput.type = 'radio';
+      colorInput.name = `local-color-${index}`;
+      colorInput.id = `local-color-${index}-${colorIndex}`;
+      colorInput.value = String(colorIndex);
+      colorInput.checked = colorIndex === player.colorIndex;
+      colorInput.dataset.localColor = String(index);
+      colorInput.setAttribute('aria-label', `${colorLabel.textContent}: ${colorName}`);
+      const swatch = create('label', 'color-picker__swatch');
+      swatch.htmlFor = colorInput.id;
+      swatch.title = colorName;
+      swatch.style.setProperty('--swatch-color', colorVar(colorIndex));
+      colorPicker.append(colorInput, swatch);
     }
-    colorSelect.value = String(player.colorIndex);
-    colorField.append(colorLabel, colorSelect);
+    colorField.append(colorLabel, colorPicker);
 
     row.append(avatar, nameField, colorField);
     return row;
@@ -1171,10 +1153,10 @@ class UI {
       this.renderLocalPlayers(Number(count.value));
       return;
     }
-    const select = event.target.closest('[data-local-color]');
-    if (select) {
-      const index = Number(select.dataset.localColor);
-      const next = Number(select.value);
+    const colorInput = event.target.closest('[data-local-color]');
+    if (colorInput) {
+      const index = Number(colorInput.dataset.localColor);
+      const next = Number(colorInput.value);
       const current = this.localPlayerData[index];
       if (!current) return;
       const conflictIndex = this.localPlayerData.findIndex((player, playerIndex) => playerIndex !== index && player.colorIndex === next);
@@ -1182,13 +1164,13 @@ class UI {
         const previous = current.colorIndex;
         this.localPlayerData[conflictIndex].colorIndex = previous;
         const otherRow = this.el.localPlayers.querySelector(`[data-index="${conflictIndex}"]`);
-        const otherSelect = otherRow?.querySelector('[data-local-color]');
+        const otherInput = otherRow?.querySelector(`[data-local-color][value="${previous}"]`);
         const otherAvatar = otherRow?.querySelector('[data-local-avatar]');
-        if (otherSelect) otherSelect.value = String(previous);
+        if (otherInput) otherInput.checked = true;
         if (otherAvatar) otherAvatar.style.setProperty('--player-color', colorVar(previous));
       }
       current.colorIndex = next;
-      const row = select.closest('.players-setup__row');
+      const row = colorInput.closest('.players-setup__row');
       const avatar = row?.querySelector('[data-local-avatar]');
       if (avatar) avatar.style.setProperty('--player-color', colorVar(next));
       return;
@@ -1238,7 +1220,7 @@ class UI {
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
       const input = row.querySelector('[data-local-name]');
-      const select = row.querySelector('[data-local-color]');
+      const colorInput = row.querySelector('[data-local-color]:checked');
       const nameResult = validateAlias(input?.value || '');
       if (!nameResult.ok) {
         return { ok: false, error: `Jugador ${index + 1}: ${nameResult.error}`, config, players: [] };
@@ -1247,7 +1229,7 @@ class UI {
       if (names.has(key)) {
         return { ok: false, error: 'Los nombres de los jugadores no pueden repetirse.', config, players: [] };
       }
-      const colorIndex = Number(select?.value);
+      const colorIndex = Number(colorInput?.value);
       if (!Number.isInteger(colorIndex) || colorIndex < 0 || colorIndex > PLAYER_COLORS.length - 1 || colors.has(colorIndex)) {
         return { ok: false, error: 'Cada jugador debe tener un color distinto.', config, players: [] };
       }
@@ -1316,27 +1298,25 @@ class UI {
     });
   }
 
-  applyPrefs(prefs = app.prefs) {
+  applyPrefs(announce = false) {
     app.prefs = {
-      patterns: Boolean(prefs.patterns),
-      highContrast: Boolean(prefs.highContrast),
+      patterns: Boolean(app.prefs.patterns),
+      highContrast: Boolean(app.prefs.highContrast),
+      darkMode: Boolean(app.prefs.darkMode),
     };
     savePrefs(app.prefs);
     document.documentElement.dataset.patterns = app.prefs.patterns ? 'on' : 'off';
     document.documentElement.dataset.contrast = app.prefs.highContrast ? 'on' : 'off';
-    this.el.patternsToggle?.setAttribute('aria-pressed', String(app.prefs.patterns));
-    this.el.contrastToggle?.setAttribute('aria-pressed', String(app.prefs.highContrast));
-    this.el.patternsToggle?.classList.toggle('is-active', app.prefs.patterns);
-    this.el.contrastToggle?.classList.toggle('is-active', app.prefs.highContrast);
-    this.announce(`Patrones de color ${app.prefs.patterns ? 'activados' : 'desactivados'}. Alto contraste ${app.prefs.highContrast ? 'activado' : 'desactivado'}.`);
-  }
-
-  async toggleFullscreen() {
-    try {
-      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
-      else await document.exitFullscreen();
-    } catch (error) {
-      this.toast('El navegador no permite pantalla completa en este momento.', 'warning');
+    document.documentElement.dataset.theme = app.prefs.darkMode ? 'dark' : 'light';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute(
+      'content',
+      app.prefs.darkMode ? '#0B1220' : '#0F766E',
+    );
+    for (const button of [this.el.themeOff, this.el.themeOn]) {
+      button?.setAttribute('aria-pressed', String((button.dataset.themeOption === 'on') === app.prefs.darkMode));
+    }
+    if (announce) {
+      this.announce(`Modo oscuro ${app.prefs.darkMode ? 'activado' : 'desactivado'}. Patrones de color ${app.prefs.patterns ? 'activados' : 'desactivados'}. Alto contraste ${app.prefs.highContrast ? 'activado' : 'desactivado'}.`);
     }
   }
 

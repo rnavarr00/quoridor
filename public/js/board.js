@@ -15,9 +15,10 @@ function toCell(value) {
   return null;
 }
 
-function decorativeSpan(className) {
+function decorativeSpan(className, text = '') {
   const span = document.createElement('span');
   span.className = className;
+  span.textContent = text;
   span.setAttribute('aria-hidden', 'true');
   return span;
 }
@@ -143,6 +144,7 @@ export class BoardRenderer {
     this.myId = null;
     this.canAct = false;
     this.pending = false;
+    this.finished = false;
     this.isMyTurn = false;
     this.orientation = 'H';
     this.cells = new Map();
@@ -159,6 +161,9 @@ export class BoardRenderer {
     this.preview = null;
     this.hoverAnchor = null;
     this.hoverTarget = null;
+    this.hoverGoalSourceKey = null;
+    this.previewGoalKeys = new Set();
+    this.pieceByCell = new Map();
     this.wallHitRadius = DEFAULT_WALL_HIT_RADIUS;
     this.refreshWallHitRadius();
     if (typeof window.matchMedia === 'function') {
@@ -214,9 +219,12 @@ export class BoardRenderer {
         cell.style.gridRow = String(2 * r + 2);
         cell.style.gridColumn = String(2 * c + 2);
         cell.tabIndex = r === 0 && c === 0 ? 0 : -1;
+        const dot = decorativeSpan('board__move-dot');
+        dot.hidden = true;
         cell.append(
           decorativeSpan('board__cell-face'),
-          decorativeSpan('board__move-dot'),
+          decorativeSpan('board__goal-flag', '⚑'),
+          dot,
         );
         this.cells.set(this.cellKey(c, r), cell);
         fragment.appendChild(cell);
@@ -280,14 +288,16 @@ export class BoardRenderer {
     this.myId = options.myId || this.myId;
     this.canAct = options.canAct !== false;
     this.pending = Boolean(options.pending);
+    this.finished = Boolean(options.finished);
 
     this.el.classList.toggle('is-pending', this.pending);
+    this.el.classList.toggle('is-finished', this.finished);
 
     const myPlayer = normalized.players.find((player) => player.id === this.myId) || null;
     const isMyTurn = Boolean(myPlayer && !myPlayer.ghost && normalized.turnPlayerId === this.myId && normalized.status === 'playing');
     this.isMyTurn = isMyTurn;
 
-    this.computeLegalHints(isMyTurn && this.canAct && !this.pending);
+    this.computeLegalHints(!this.finished && isMyTurn && this.canAct && !this.pending);
     this.updateCells();
     this.updatePieces();
     this.updateWalls();
@@ -345,15 +355,19 @@ export class BoardRenderer {
       list.push(player);
       goalByCell.set(key, list);
     }
+    this.pieceByCell = pieceByCell;
 
     for (const [key, cell] of this.cells) {
       const [x, y] = key.split(',').map(Number);
       const legal = this.legalMoves.has(key);
       const occupants = pieceByCell.get(key) || [];
       const goals = goalByCell.get(key) || [];
+      const isMyGoal = goals.some((player) => player.id === this.myId);
+      const isTurnGoal = goals.some((player) => player.id === this.normalized.turnPlayerId);
       cell.classList.toggle('has-piece', occupants.length > 0);
       cell.classList.toggle('is-goal', goals.length > 0);
-      cell.classList.toggle('is-my-goal', goals.some((player) => player.id === this.myId));
+      cell.classList.toggle('is-my-goal', isMyGoal);
+      cell.classList.toggle('is-turn-goal', isTurnGoal);
       if (goals.length > 0) {
         cell.style.setProperty('--player-color', colorVar(goals[0].colorIndex));
       } else {
@@ -363,6 +377,9 @@ export class BoardRenderer {
       cell.classList.toggle('is-turn-cell', occupants.some((player) => player.id === this.normalized.turnPlayerId));
       const dot = cell.querySelector('.board__move-dot');
       if (dot) dot.hidden = !(legal && this.isMyTurn);
+      cell.dataset.myGoal = isMyGoal ? 'true' : 'false';
+      const flag = cell.querySelector('.board__goal-flag');
+      if (flag) flag.hidden = !isMyGoal && !cell.classList.contains('is-goal-preview');
       const names = occupants.map((player) => {
         if (player.ghost) return `fantasma de ${player.name}, desconectado, celda transitable`;
         return `ficha de ${player.name}`;
@@ -524,20 +541,20 @@ export class BoardRenderer {
   setPending(pending) {
     this.pending = Boolean(pending);
     this.el.classList.toggle('is-pending', this.pending);
-    if (this.view) this.render(this.view, { myId: this.myId, canAct: this.canAct, pending: this.pending });
+    if (this.view) this.render(this.view, { myId: this.myId, canAct: this.canAct, pending: this.pending, finished: this.finished });
   }
 
   setInteractive(canAct) {
     this.clearHover();
     this.canAct = Boolean(canAct);
-    this.computeLegalHints(Boolean(this.isMyTurn && this.canAct && !this.pending));
+    this.computeLegalHints(Boolean(!this.finished && this.isMyTurn && this.canAct && !this.pending));
     this.updateCells();
     this.refreshWallInteractivity();
   }
 
   refreshCellTabIndex() {
     for (const [key, cell] of this.cells) {
-      cell.tabIndex = key === this.activeCellKey ? 0 : -1;
+      cell.tabIndex = !this.finished && key === this.activeCellKey ? 0 : -1;
     }
   }
 
@@ -628,12 +645,43 @@ export class BoardRenderer {
     if (this.hoverTarget?.type === 'wall') this.hoverTarget = null;
   }
 
+  clearGoalPreview() {
+    for (const key of this.previewGoalKeys) {
+      const cell = this.cells.get(key);
+      if (!cell) continue;
+      cell.classList.remove('is-goal-preview');
+      const flag = cell.querySelector('.board__goal-flag');
+      if (flag) flag.hidden = cell.dataset.myGoal !== 'true';
+    }
+    this.previewGoalKeys.clear();
+    this.hoverGoalSourceKey = null;
+  }
+
+  setGoalPreview(cell) {
+    const key = cell ? this.cellKey(Number(cell.dataset.x), Number(cell.dataset.y)) : null;
+    if (key === this.hoverGoalSourceKey) return;
+    this.clearGoalPreview();
+    if (!key) return;
+    this.hoverGoalSourceKey = key;
+    for (const player of this.pieceByCell.get(key) || []) {
+      const goalKey = this.cellKey(player.goalCell.c, player.goalCell.r);
+      const goalCell = this.cells.get(goalKey);
+      if (!goalCell || this.previewGoalKeys.has(goalKey)) continue;
+      goalCell.classList.add('is-goal-preview');
+      const flag = goalCell.querySelector('.board__goal-flag');
+      if (flag) flag.hidden = false;
+      this.previewGoalKeys.add(goalKey);
+    }
+  }
+
   clearHover() {
     this.clearHoveredCell();
+    this.clearGoalPreview();
     this.hidePreview();
   }
 
   onClick(event) {
+    if (this.finished) return;
     const cell = event.target.closest('.board__cell');
     if (cell) {
       if (!this.isMyTurn || !this.canAct || this.pending) return;
@@ -658,7 +706,7 @@ export class BoardRenderer {
   }
 
   placeWallAt(x, y, orientation = this.orientation) {
-    if (!this.isMyTurn || !this.canAct || this.pending) return;
+    if (this.finished || !this.isMyTurn || !this.canAct || this.pending) return;
     const nx = Number(x);
     const ny = Number(y);
     const nextOrientation = orientation === 'V' ? 'V' : 'H';
@@ -667,6 +715,7 @@ export class BoardRenderer {
   }
 
   onKeyDown(event) {
+    if (this.finished) return;
     const anchor = event.target.closest('.board__anchor');
     if (anchor) {
       const x = Number(anchor.dataset.x);
@@ -772,8 +821,10 @@ export class BoardRenderer {
   }
 
   onPointerMove(event) {
-    if (!this.isMyTurn || !this.canAct || this.pending) return;
+    if (this.finished) return;
     const cell = event.target.closest('.board__cell');
+    this.setGoalPreview(cell);
+    if (!this.isMyTurn || !this.canAct || this.pending) return;
     if (cell) {
       this.setHoveredCell(cell);
       return;
@@ -793,6 +844,7 @@ export class BoardRenderer {
   }
 
   onFocusIn(event) {
+    this.setGoalPreview(event.target.closest('.board__cell'));
     const anchor = event.target.closest('.board__anchor');
     if (!anchor) return;
     const x = Number(anchor.dataset.x);
@@ -804,6 +856,7 @@ export class BoardRenderer {
   }
 
   onFocusOut(event) {
+    if (event.target.closest('.board__cell')) this.clearGoalPreview();
     const anchor = event.target.closest('.board__anchor');
     if (!anchor) return;
     if (event.relatedTarget && anchor.parentElement?.contains(event.relatedTarget)) return;
@@ -817,6 +870,9 @@ export class BoardRenderer {
     this.pieces.clear();
     this.wallEls.clear();
     this.hintEls.clear();
+    this.pieceByCell.clear();
+    this.previewGoalKeys.clear();
+    this.hoverGoalSourceKey = null;
     this.view = null;
     this.normalized = null;
   }

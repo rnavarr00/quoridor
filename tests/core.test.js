@@ -93,12 +93,28 @@ test('la herencia es transitiva a través de varios vecinos', () => {
   assert.equal(engine.move('a', { r: 3, c: 6 }).ok, true);
 });
 
-test('una pared entre j1 y j2 no impide la herencia', () => {
+test('una pared entre j1 y j2 separa sus grupos', () => {
   const engine = engineWith(twoPlayers({ b: { spawn: { r: 3, c: 4 } } }));
   engine.state.walls.push({ orientation: 'V', x: 3, y: 3 });
   const moves = computeLegalMoves(engine.getState(), 'a');
-  assert.ok(moves.some((move) => move.kind === 'inherited'
-    && move.to.r === 3 && move.to.c === 5 && move.via === 'b'));
+  assert.ok(!moves.some((move) => move.to.r === 3 && move.to.c === 5));
+  assert.equal(engine.move('a', { r: 3, c: 5 }).error, 'NOT_ADJACENT');
+  assert.ok(moves.some((move) => move.kind === 'step' && move.to.r === 2 && move.to.c === 3));
+});
+
+test('la herencia puede rodear una pared por otra ruta de fichas', () => {
+  const engine = engineWith([
+    { id: 'a', spawn: { r: 3, c: 3 }, goal: { r: 0, c: 0 } },
+    { id: 'b', spawn: { r: 3, c: 4 }, goal: { r: 7, c: 7 } },
+    { id: 'c', spawn: { r: 2, c: 3 }, goal: { r: 0, c: 7 } },
+    { id: 'd', spawn: { r: 2, c: 4 }, goal: { r: 7, c: 0 } },
+  ]);
+  engine.state.walls.push({ orientation: 'V', x: 3, y: 3 });
+  const moves = computeLegalMoves(engine.getState(), 'a');
+  const inherited = moves.find((move) => move.to.r === 3 && move.to.c === 5);
+  assert.ok(inherited);
+  assert.equal(inherited.kind, 'inherited');
+  assert.equal(inherited.via, 'c');
 });
 
 test('los fantasmas no transmiten movimientos pero sí sirven de destino', () => {

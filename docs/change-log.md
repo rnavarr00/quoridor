@@ -112,3 +112,97 @@ Los archivos de texto usan finales de línea LF.
 - **Tareas derivadas:**
   - [ ] Probar en el navegador que las celdas heredadas se resaltan y que un click mueve a la ficha al destino compartido.
   - [ ] Verificar en local y online que el evento `JUMP inherited` llega con `via` correcto y que los fantasmas no aparecen como fuentes de herencia.
+
+## 2026-11-27 — Las paredes separan los grupos de herencia
+
+- **Petición:** impedir que se hereden movimientos a través de una pared, de modo que los grupos de jugadores queden separados por las paredes que hay entre ellos.
+- **Solución/respuesta:** `adjacentPlayers()` en `movement.js` comprueba `isEdgeBlocked` antes de aceptar un vecino, por lo que la herencia solo circula por aristas libres entre fichas activas; si hay otra ruta de fichas alrededor de la pared, el grupo sigue conectado. Se invirtió el test de pared directa, se añadió un caso de ruta alternativa con `via` determinista y se actualizaron `docs/rules.md`, `docs/ui.md` y el texto de ayuda de `index.html`. `npm test` (46/46), `npm run check`, `git diff --check` y la comprobación LF pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en el navegador que colocar una pared entre dos fichas retira inmediatamente los puntos heredados y que rodear por otras fichas los restaura.
+  - [ ] Verificar en partidas de 4 a 8 jugadores que `via` apunta al vecino libre correcto cuando hay varias rutas.
+
+## 2026-11-27 — Panel de partida compacto para tablero más grande
+
+- **Petición:** cambiar la interfaz de partida para que el tablero se vea más grande, moviendo al panel lateral el código de sala/local y quitando “En curso”, “Jugador” y “Turno”, juntando el pie con la lista de jugadores, manteniendo paredes y tiempo en las tarjetas, añadiendo meta propia, tiempo y salida en el panel y dejando “Cómo jugar” en un icono de interrogación.
+- **Solución/respuesta:** `index.html` elimina cabecera y pie de partida, deja un botón flotante “Jugadores” en móvil/tablet y convierte el `aside` en panel único con sala/código, conexión, temporizador, lista de jugadores y salida. `ui.js` deja de pintar “En curso · Turno…”, elimina referencias a self/footer/controles retirados, muestra la meta propia en la tarjeta local y mantiene paredes+tiempo en cada tarjeta; “Cómo jugar” se abre desde el icono `?`. `styles.css` pasa el layout a dos áreas, aumenta la altura útil del tablero, elimina estilos del header/footer antiguo y adapta el drawer móvil. Se actualizó `docs/ui.md`; `npm test` (46/46), `npm run check`, `git diff --check` y la comprobación LF pasan.
+- **Tareas derivadas:**
+  - [ ] Revisar visualmente en navegador que el tablero aproveche bien la altura en desktop, tablet y móvil.
+  - [ ] Probar el drawer “Jugadores” en móvil/tablet y el cierre con `×`, backdrop y Escape.
+  - [ ] Comprobar en partida online y local que sala/`LOCAL`, conexión, temporizador, meta propia y “Cómo jugar” se muestran correctamente.
+
+## 2026-11-27 — Ajustes del panel de partida
+
+- **Petición:** mover el icono de interrogación a la esquina superior izquierda de la pantalla de partida y hacerlo funcionar; eliminar el tiempo duplicado en cada tarjeta de jugador; y mostrar el avatar de cada jugador con el color de su ficha.
+- **Solución/respuesta:** el botón `#game-howto` pasó al `main` como FAB en la esquina superior izquierda, manteniendo el modal `openHowTo()` ya existente. Se quitó el tiempo por tarjeta en `ui.js`/CSS, dejando solo la barra de tiempo del panel. Los avatares de las tarjetas reciben `--player-color` para usar el color de la ficha. Se actualizó `docs/ui.md`; `npm test`, `npm run check`, `git diff --check` y la comprobación LF pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en navegador que el botón `?` abre el modal en desktop y móvil.
+  - [ ] Verificar que los avatares mantienen contraste suficiente con los 20 colores de ficha.
+
+## 2026-11-27 — Scroll y salida en panel lateral
+
+- **Petición:** arreglar el panel lateral de la partida porque no funciona el scroll ni el botón para salir de la partida.
+- **Solución/respuesta:** `closeAside()` ya solo aplica `inert` en modo drawer (≤1199px), y al entrar en pantalla de partida se limpia `inert` en desktop para que el panel sea interactivo. En el CSS del drawer se mantiene `overflow-y: auto` con `overscroll-behavior: contain`, el backdrop oculto deja de capturar clics con `[hidden]`, y el botón “Salir de la partida” se marca como `flex: 0 0 auto`. `npm test` (46/46), `npm run check` y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en navegador que el panel lateral hace scroll con muchos jugadores y que “Salir de la partida” abre la confirmación en desktop y móvil.
+
+## 2026-11-27 — Estilo de casilla objetivo
+
+- **Petición:** modificar los estilos de la casilla objetivo: sin márgenes salvo cuando sea el turno de ese jugador (sin margen blanco), animación cuando sea su turno, y en la meta propia siempre visible un icono de bandera.
+- **Solución/respuesta:** `board.js` marca las celdas con `is-turn-goal` y añade un `span.board__goal-flag` (⚑) en cada celda; el CSS lo muestra solo en `is-my-goal`. Las metas pierden el inset por defecto y solo lo recuperan en `is-turn-goal`, con borde de color del jugador y animación `goal-turn-pulse` (desactivada por `prefers-reduced-motion` ya existente). Se corrigió un `ReferenceError: dot is not defined` al reconstruir celdas creando de nuevo `.board__move-dot`, y se cambió la visibilidad de la bandera a `hidden` por JS para evitar que el CSS global `[hidden]{display:none!important}` la oculte. Se actualizó `docs/ui.md`; `npm test` (46/46), `npm run check` y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar visualmente que la bandera se ve bien en metas propias con colores claros/oscuros.
+  - [ ] Comprobar que al cambiar de turno solo la meta del jugador activo tiene margen y animación.
+
+## 2026-11-28 — Bandera visible en la casilla objetivo
+
+- **Petición:** cada jugador debe ver una bandera en su casilla objetivo, pero el icono definido en los estilos no aparecía.
+- **Solución/respuesta:** `decorativeSpan()` en `board.js` ignoraba el segundo argumento, por lo que el `span.board__goal-flag` se creaba vacío; ahora acepta texto opcional y lo asigna con `textContent`, de modo que `⚑` se renderiza en la meta propia. Se añadió la bandera al DOM mínimo documentado en `docs/ui.md`. `npm test` (46/46), `npm run check`, `node --check public/js/board.js` y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Comprobar en el navegador que la bandera se ve en la casilla objetivo propia y sigue oculta en las ajenas.
+
+## 2026-11-28 — Bandera centrada y ampliada en la meta
+
+- **Petición:** que la bandera de la casilla objetivo aparezca centrada en la celda y sea más grande.
+- **Solución/respuesta:** en `styles.css`, `.board__goal-flag` pasa de estar anclada arriba a la derecha a centrarse con `inset-block-start: 50%`, `inset-inline-start: 50%` y `transform: translate(-50%, -50%)`. El tamaño sube de `clamp(0.55rem, 24% de la celda, 0.85rem)` a `clamp(0.75rem, 60% de la celda, 1.6rem)` y se refuerza el contraste del texto. `npm test` (46/46), `npm run check` y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Revisar en el navegador que la bandera centrada no tapa la ficha cuando un jugador acampa en su meta.
+
+## 2026-11-28 — Bandera de las metas al apuntar a una ficha
+
+- **Petición:** al pasar el cursor sobre una ficha, mostrar también la bandera en la casilla objetivo de ese jugador para distinguir metas de colores parecidos cuando hay muchas fichas.
+- **Solución/respuesta:** `board.js` guarda las fichas por celda en `updateCells()` y añade `setGoalPreview()`/`clearGoalPreview()`, que muestran u ocultan la bandera de la meta de los ocupantes de la celda apuntada o enfocada. Se llama desde `onPointerMove()` antes de comprobar turno/acción pendiente, desde `onFocusIn()`/`onFocusOut()` y desde `clearHover()`, de modo que funciona también cuando no es el turno del jugador; la meta propia sigue visible siempre. Se actualizó `docs/ui.md`. `npm test` (46/46), `npm run check`, `node --check public/js/board.js` y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en el navegador con varias fichas que al recorrerlas aparece una sola bandera en la meta correcta y que al salir solo queda la propia.
+
+## 2026-11-28 — Modo oscuro con botonera ON/OFF
+
+- **Petición:** añadir en la pantalla de inicio una opción para seleccionar el modo oscuro con una botonera ON/OFF y aplicar la elección al resto de pantallas.
+- **Solución/respuesta:** `index.html` incorpora en `home` un grupo `role="group"` con botones OFF/ON y `aria-pressed`; `ui.js` enlaza ambos botones con `applyPrefs()`, que fija `data-theme` en `<html>`, actualiza `meta[name="theme-color"]`, sincroniza el estado `aria-pressed` y anuncia el cambio. `state.js` persiste `darkMode` en `quoridor.prefs`, y `styles.css` define la paleta oscura mediante tokens, con ajustes para cabecera, celdas, banderas, pistas y la combinación con alto contraste. Se actualizó `docs/ui.md`; `npm test`, `npm run check`, `node --check` de los JS modificados y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en el navegador que ON/OFF cambia el tema en inicio, sala, partida y fin de partida, y que la elección sobrevive a una recarga.
+  - [ ] Revisar visualmente el contraste del tablero, las fichas y los avisos con modo oscuro, solo y combinado con alto contraste y patrones.
+
+## 2026-11-28 — Selector de tema en la cabecera con iconos
+
+- **Petición:** mover la botonera del modo oscuro a la cabecera y sustituir las etiquetas ON/OFF por un icono de sol y otro de luna.
+- **Solución/respuesta:** `index.html` sitúa el grupo `role="group"` entre la marca y el resumen de identidad, con botones `icon-button` para `☀` (modo claro) y `☾` (modo oscuro), cada uno con `aria-label`, `title` y `aria-pressed`. `styles.css` define el grupo compacto en la cabecera y resalta la opción activa, eliminando los estilos del antiguo bloque de `home`; los ids `theme-off`/`theme-on` y `ui.applyPrefs()` siguen sin cambios, por lo que la persistencia y la aplicación global del tema se mantienen. Se actualizó `docs/ui.md`; `npm test`, `npm run check`, `node --check` de los JS modificados y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en el navegador que los dos iconos son visibles y accionables en todas las pantallas, incluida la partida y el móvil.
+  - [ ] Verificar que el icono activo se distingue y que el cambio sigue persistiendo tras recargar.
+
+## 2026-11-28 — Resultado integrado en la pantalla de partida
+
+- **Petición:** sustituir la pantalla de fin de partida por un panel dentro de la pantalla de juego, con el tablero bloqueado y el panel de jugadores convertido en resumen con ganador, paredes restantes, revancha y salida al menú.
+- **Solución/respuesta:** `index.html` elimina `data-screen="gameover"` y añade `#game-over-panel` dentro de `#game-aside`, junto a `#game-live-panel`; `ui.js` mantiene `screen='game'`, alterna ambos bloques, bloquea el tablero, enfoca `#gameover-title` y anuncia el resultado con el `aria-live` global; `board.js` añade el estado `finished` sin celdas enfocables ni interacción; `main.js` conserva el resumen en `server.gameOver`/`gameState` y hace que “Salir al menú” vuelva a `home` también en local; `styles.css` adapta el panel y abre el drawer en tablet/móvil con el botón “Resultado”. Se actualizaron `docs/ui.md` y `SCREENS` en `state.js`. `npm test` (46/46), `npm run check`, `node --check` de los JS modificados, `git diff --check` y la comprobación LF pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en el navegador una partida local: ganador, paredes restantes, tablero inactivo, revancha y salida al menú.
+  - [ ] Probar en online el resultado por meta y por abandono, la espera de revancha y la reconexión con estado `finished`.
+  - [ ] Verificar en tablet/móvil que el drawer se abre solo, el botón dice “Resultado” y el cierre funciona.
+
+## 2026-11-30 — Colores visibles en la elección de jugadores
+
+- **Petición:** que en la elección de colores se vea el color en vez de únicamente el nombre.
+- **Solución/respuesta:** `ui.js` sustituye el `<select>` de nombres por 20 botones radio con muestras circulares del color real (`--swatch-color: colorVar(colorIndex)`); el nombre queda como `title` y etiqueta accesible. Se conservan la interacción de intercambio al elegir un color ya usado, la validación de colores distintos y el desactivado durante el envío; `styles.css` añade `.color-picker*` con estado seleccionado, foco y desactivado. Se actualizó `docs/ui.md`. `npm test` (46/46), `npm run check`, `node --check public/js/ui.js`, `git diff --check` y la comprobación LF pasan.
+- **Tareas derivadas:**
+  - [ ] Comprobar en el navegador que las 20 muestras se distinguen, que la seleccionada lleva anillo y que el tooltip muestra el nombre.
+  - [ ] Verificar con 2 y 8 jugadores que elegir un color repetido intercambia ambos colores y que el avatar sigue el cambio.

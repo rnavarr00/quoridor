@@ -31,6 +31,7 @@ function adjacentPlayers(state, player, players, size) {
   for (const dir of DIRECTIONS) {
     const cell = { r: player.pos.r + dir.dr, c: player.pos.c + dir.dc };
     if (!inBounds(cell, size)) continue;
+    if (isEdgeBlocked(state.walls, player.pos, cell)) continue;
     const neighbor = players.find((entry) => entry.id !== player.id && sameCell(entry.pos, cell));
     if (neighbor) neighbors.push(neighbor);
   }

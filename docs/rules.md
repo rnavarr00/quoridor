@@ -457,8 +457,9 @@ Al aterrizar en `to`:
 El motor **no implementa saltos propios**: no hay salto recto, cadena recta ni salto en L.
 En su lugar, una ficha activa puede usar los movimientos legales de las fichas activas
 **vecinas**, y la regla es **transitiva**: si j1 es vecina de j2 y j2 de j3, j1 también puede
-usar los movimientos de j3. En la práctica, cualquier ficha de un grupo conectado puede
-alcanzar cualquier celda libre vecina de cualquier ficha del grupo.
+usar los movimientos de j3. En la práctica, cualquier ficha de un grupo conectado **por
+aristas sin paredes** puede alcanzar cualquier celda libre vecina de cualquier ficha del grupo.
+Una pared entre dos fichas separa sus grupos.
 
 ### 5.1 Movimientos base
 
@@ -474,8 +475,9 @@ Los fantasmas **no generan movimientos** ni participan como vecinos de herencia.
 ### 5.2 Adyacencia para compartir
 
 Dos fichas activas son vecinas si sus posiciones difieren en exactamente una unidad en una
-sola coordenada. **No se exige que la arista entre ellas esté libre de paredes**: la herencia
-es una regla abstracta; únicamente se valida la celda destino.
+sola coordenada **y la arista entre ellas no está bloqueada por una pared**. Una pared entre
+dos fichas rompe el enlace y las coloca en grupos distintos; solo se hereda dentro del mismo
+grupo. La celda destino heredado se valida por separado (§5.3).
 
 ### 5.3 Cierre transitivo
 
@@ -514,13 +516,15 @@ también: `JUMP inherited`, `via = O`.
    r2    .   .   .   .   .
 ```
 
-**Escenario 2 — Pared entre las fichas.** La pared no bloquea la herencia; solo se valida el
-destino.
+**Escenario 2 — Pared entre las fichas.** La pared separa los grupos: no hay herencia directa.
 
 ```text
         c0  c1  c2  c3  c4
-   r1    .   P   X   O   .     -> P hereda los movimientos de O aunque haya X entre ellas
+   r1    .   P   X   O   .     -> P NO hereda los movimientos de O
 ```
+
+Si existen otras fichas que unan a `P` con `O` por una ruta sin paredes, ambos vuelven a estar
+en el mismo grupo y la herencia circula por esa ruta (con `via` del primer vecino libre).
 
 **Escenario 3 — Herencia transitiva.** `P(1,1)`, `O1(1,2)`, `O2(1,3)`, libre `(1,4)`.
 `P` alcanza `(1,4)` con `via = O1`.
@@ -944,7 +948,7 @@ cuando el caso los necesita.
 | 5 | Turno incorrecto | turno de P0 | `move(P1,(4,5))` | sin cambio | `NOT_YOUR_TURN` |
 | 6 | Arista bloqueada por pared | P0 `(4,4)`, `V(5,3)` | `move(P0,(4,5))` | sin cambio | `NOT_ADJACENT` |
 | 7 | Herencia directa | P0 `(1,1)`, P1 `(1,2)` | `move(P0,(1,3))` | `JUMP inherited via=P1` | — |
-| 8 | Pared entre fichas | P0 `(1,1)`, P1 `(1,2)`, `V(1,1)` | `move(P0,(1,3))` | `JUMP inherited` | — |
+| 8 | Pared entre fichas | P0 `(1,1)`, P1 `(1,2)`, `V(1,1)` | `move(P0,(1,3))` | sin cambio | `NOT_ADJACENT` |
 | 9 | Herencia transitiva | P0 `(1,1)`, P1 `(1,2)`, P2 `(1,3)` | `move(P0,(1,4))` | `JUMP inherited via=P1` | — |
 | 10 | Destino ocupado | caso 9 + P3 activo en `(1,4)` | `move(P0,(1,4))` | sin cambio | `CELL_OCCUPIED` |
 | 11 | Pared tras la cadena | caso 9 + `V(3,1)` | `move(P0,(1,4))` | sin cambio | `NOT_ADJACENT` |

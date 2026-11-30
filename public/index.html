@@ -26,6 +26,14 @@
       <span class="brand__mark" aria-hidden="true">Q</span>
       <span class="brand__name">Quoridor Arena</span>
     </button>
+    <div class="theme-setting" role="group" aria-label="Tema de color">
+      <button id="theme-off" class="icon-button" type="button" data-theme-option="off" aria-label="Modo claro" aria-pressed="true" title="Modo claro">
+        <span aria-hidden="true">☀</span>
+      </button>
+      <button id="theme-on" class="icon-button" type="button" data-theme-option="on" aria-label="Modo oscuro" aria-pressed="false" title="Modo oscuro">
+        <span aria-hidden="true">☾</span>
+      </button>
+    </div>
     <p id="identity-summary" class="site-header__identity"></p>
   </header>
 
@@ -90,7 +98,7 @@
             </section>
             <section class="howto__section">
               <h2>Movimiento compartido</h2>
-              <p>Muévete en ortogonal a una celda libre. Si tu ficha toca a otra, puedes usar también sus movimientos y los de las fichas conectadas a ella.</p>
+              <p>Muévete en ortogonal a una celda libre. Si tu ficha toca a otra sin una pared entre ellas, puedes usar también sus movimientos y los de las fichas conectadas a ella.</p>
             </section>
             <section class="howto__section">
               <h2>Paredes</h2>
@@ -325,103 +333,72 @@
     <section class="screen screen--game" data-screen="game" aria-labelledby="game-title" hidden>
       <h1 id="game-title" class="sr-only">Partida en curso</h1>
       <div class="game-layout">
-        <header class="game-header" aria-label="Información de la partida">
-          <div class="game-header__room">
-            <span class="game-header__label">Sala</span>
-            <strong id="game-room-code" class="room-code">------</strong>
-            <button id="game-copy-code" class="button button--ghost button--compact" type="button">Copiar</button>
-          </div>
-          <p id="game-status" class="game-header__status" aria-live="polite">
-            <span id="game-connection-dot" class="connection-dot" aria-hidden="true"></span>
-            <span id="game-status-text">Preparando la partida…</span>
-          </p>
-          <button id="players-drawer-toggle" class="button button--secondary button--compact" type="button" aria-expanded="false" aria-controls="game-aside">
-            Jugadores
-          </button>
-        </header>
-
         <main id="game-main" class="game-main" aria-label="Tablero de juego">
+          <button id="game-howto" class="icon-button game-help-fab" type="button" aria-label="Cómo jugar" title="Cómo jugar">?</button>
+          <button id="players-drawer-toggle" class="button button--secondary button--compact players-fab" type="button" aria-expanded="false" aria-controls="game-aside">Jugadores</button>
           <div id="board-frame" class="board-frame"></div>
           <div id="game-message" class="game-message" role="status" hidden></div>
         </main>
 
         <div id="aside-backdrop" class="aside-backdrop" hidden></div>
         <aside id="game-aside" class="game-aside" aria-labelledby="players-panel-title">
+          <div class="game-aside__room">
+            <span class="game-aside__label">Sala</span>
+            <strong id="game-room-code" class="room-code">------</strong>
+            <button id="game-copy-code" class="button button--ghost button--compact" type="button">Copiar</button>
+          </div>
+          <p id="game-status" class="game-aside__status" aria-live="polite">
+            <span id="game-connection-dot" class="connection-dot" aria-hidden="true"></span>
+            <span id="game-status-text">Conectando…</span>
+          </p>
+
           <div class="game-aside__header">
             <h2 id="players-panel-title">Jugadores</h2>
             <button id="close-aside" class="icon-button" type="button" aria-label="Cerrar panel de jugadores">×</button>
           </div>
-          <div id="game-players" class="player-cards"></div>
-          <button id="leave-game" class="button button--danger game-aside__leave" type="button">Salir de la partida</button>
-        </aside>
 
-        <footer class="game-footer" aria-label="Tu jugador">
-          <section class="self-card" id="self-card">
-            <span id="self-avatar" class="avatar avatar--lg" aria-hidden="true">?</span>
-            <div class="self-card__info">
-              <p id="self-name" class="self-card__name">Espectador</p>
-              <p id="self-meta" class="self-card__meta">Esperando…</p>
-            </div>
-            <div class="self-card__stats">
-              <span class="self-card__walls" id="self-walls">— paredes</span>
-              <span class="self-card__goal" id="self-goal">Meta —</span>
-            </div>
-          </section>
-
-          <section class="game-actions" aria-label="Acciones de juego">
-            <button id="game-leave-inline" class="button button--danger button--compact" type="button">Salir</button>
-          </section>
-
-          <section class="timer" id="game-timer" aria-labelledby="timer-label">
-            <p id="timer-label" class="timer__label">Tiempo</p>
-            <p class="timer__display"><span id="timer-value">30</span><span class="timer__unit">s</span></p>
-            <div class="timebar" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" aria-valuetext="30 segundos">
-              <span id="timer-fill" class="timebar__fill"></span>
-            </div>
-          </section>
-
-          <section class="game-access" aria-label="Accesibilidad">
-            <button id="patterns-toggle" class="button button--ghost button--compact" type="button" aria-pressed="false">Patrones</button>
-            <button id="contrast-toggle" class="button button--ghost button--compact" type="button" aria-pressed="false">Alto contraste</button>
-            <button id="fullscreen-toggle" class="button button--ghost button--compact" type="button">Pantalla completa</button>
-            <button id="game-howto" class="button button--ghost button--compact" type="button">Cómo jugar</button>
-          </section>
-        </footer>
-      </div>
-    </section>
-
-    <section class="screen screen--page" data-screen="gameover" aria-labelledby="gameover-title" hidden>
-      <div class="page-panel gameover">
-        <p class="eyebrow">Resultado</p>
-        <h1 id="gameover-title" tabindex="-1">Fin de la partida</h1>
-        <p id="gameover-announcement" class="sr-only" aria-live="assertive"></p>
-        <div class="winner-card">
-          <span id="gameover-avatar" class="avatar avatar--xl" aria-hidden="true">?</span>
-          <div>
-            <p class="winner-card__label">Ganador</p>
-            <p id="gameover-winner-name" class="winner-card__name">—</p>
-            <p id="gameover-reason" class="winner-card__reason">—</p>
+          <div id="game-live-panel" class="game-live-panel">
+            <section class="timer" id="game-timer" aria-labelledby="timer-label">
+              <p id="timer-label" class="timer__label">Tiempo</p>
+              <p class="timer__display"><span id="timer-value">30</span><span class="timer__unit">s</span></p>
+              <div class="timebar" role="progressbar" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30" aria-valuetext="30 segundos">
+                <span id="timer-fill" class="timebar__fill"></span>
+              </div>
+            </section>
+            <div id="game-players" class="player-cards"></div>
+            <button id="leave-game" class="button button--danger game-aside__leave" type="button">Salir de la partida</button>
           </div>
-        </div>
-        <h2>Resumen</h2>
-        <div class="summary-table-wrap">
-          <table class="summary-table">
-            <thead>
-              <tr>
-                <th scope="col">Jugador</th>
-                <th scope="col">Paredes</th>
-                <th scope="col">Estado</th>
-                <th scope="col">Meta</th>
-              </tr>
-            </thead>
-            <tbody id="gameover-players"></tbody>
-          </table>
-        </div>
-        <p id="gameover-error" class="field__error" role="alert" hidden></p>
-        <div class="form-actions form-actions--center">
-          <button id="gameover-rematch" class="button button--primary" type="button">Revancha</button>
-          <button id="gameover-leave" class="button button--secondary" type="button">Salir al inicio</button>
-        </div>
+
+          <section id="game-over-panel" class="game-over-panel" aria-labelledby="gameover-title" hidden>
+            <p class="eyebrow">Resultado</p>
+            <h2 id="gameover-title" tabindex="-1">Fin de la partida</h2>
+            <div class="winner-card">
+              <span id="gameover-avatar" class="avatar avatar--lg" aria-hidden="true">?</span>
+              <div>
+                <p class="winner-card__label">Ganador</p>
+                <p id="gameover-winner-name" class="winner-card__name">—</p>
+                <p id="gameover-reason" class="winner-card__reason">—</p>
+              </div>
+            </div>
+            <h3>Paredes restantes</h3>
+            <div class="summary-table-wrap">
+              <table class="summary-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Jugador</th>
+                    <th scope="col">Paredes</th>
+                  </tr>
+                </thead>
+                <tbody id="gameover-players"></tbody>
+              </table>
+            </div>
+            <p id="gameover-error" class="field__error" role="alert" hidden></p>
+            <div class="game-over-panel__actions">
+              <button id="gameover-rematch" class="button button--primary" type="button">Revancha</button>
+              <button id="gameover-leave" class="button button--secondary" type="button">Salir al menú</button>
+            </div>
+          </section>
+        </aside>
       </div>
     </section>
   </main>

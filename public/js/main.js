@@ -116,9 +116,10 @@ function renderGame(view, options = {}) {
     canAct: options.canAct !== false,
     pending: Boolean(options.pending),
     waiting: Boolean(options.waiting),
+    finished: view.status === 'finished' || Boolean(options.finished),
+    gameOver: options.gameOver || app.gameOver,
   };
   ui.renderGame(view, renderOptions);
-  ui.board?.render(view, renderOptions);
   if (Number.isFinite(view.remainingSeconds)) ui.updateTimer(view.remainingSeconds);
 }
 
@@ -142,7 +143,7 @@ function resetOnlineView() {
   app.mode = null;
 }
 
-function abandonLocal() {
+function abandonLocal(destination = 'local') {
   stopLocalTimer();
   clearPending();
   app.local = null;
@@ -152,7 +153,7 @@ function abandonLocal() {
   app.room = null;
   app.mode = null;
   ui.setLocalDefaults();
-  showScreen('local');
+  showScreen(destination);
 }
 
 function beginLocalTurn() {
@@ -177,7 +178,6 @@ function completeLocalAction() {
     beginLocalTurn();
     return;
   }
-  renderGame(view, { myId: state.turnPlayerId, roomCode: 'LOCAL', canAct: false });
   const winner = state.players.find((player) => player.id === state.winnerId) || null;
   const payload = {
     roomCode: 'LOCAL',
@@ -188,10 +188,8 @@ function completeLocalAction() {
     state: view,
   };
   app.gameOver = payload;
-  app.screen = 'gameover';
   stopLocalTimer();
-  ui.setTimerStatic('—');
-  ui.renderGameOver(payload, { myId: null, mode: 'local', pending: false });
+  ui.renderGameOver(payload, { myId: null, mode: 'local', pending: false, roomCode: 'LOCAL' });
 }
 
 function startLocalGame(setup) {
@@ -368,7 +366,7 @@ ui.init({
   },
   onLeaveGameOver: () => {
     if (app.mode === 'local') {
-      abandonLocal();
+      abandonLocal('home');
       return;
     }
     setPending('leaveLobby');
@@ -436,13 +434,28 @@ net.on('server.gameState', (payload) => {
   if (!payload?.state) return;
   clearPending();
   app.mode = 'online';
-  app.gameOver = null;
+  const finished = payload.state.status === 'finished';
+  if (finished) {
+    const winnerId = payload.state.winnerId || app.gameOver?.winnerId || null;
+    const winner = (payload.state.players || []).find((player) => player.id === winnerId) || null;
+    app.gameOver = {
+      ...(app.gameOver || {}),
+      state: payload.state,
+      roomCode: payload.roomCode || app.room?.roomCode || app.gameOver?.roomCode || '',
+      gameId: app.gameOver?.gameId || payload.gameId || '',
+      winnerId,
+      winnerName: app.gameOver?.winnerName || winner?.name || null,
+      reason: app.gameOver?.reason || 'goal',
+    };
+  } else {
+    app.gameOver = null;
+  }
   app.room = {
     ...(app.room || {}),
     roomCode: payload.roomCode || app.room?.roomCode || '',
-    status: payload.state.status === 'finished' ? 'finished' : 'playing',
+    status: finished ? 'finished' : 'playing',
   };
-  renderGame(payload.state, { roomCode: payload.roomCode });
+  renderGame(payload.state, { roomCode: payload.roomCode, gameOver: app.gameOver });
 });
 
 net.on('server.tick', (payload) => {
@@ -460,8 +473,13 @@ net.on('server.gameOver', (payload) => {
   app.mode = 'online';
   app.game = payload.state || app.game;
   app.gameOver = payload;
-  app.screen = 'gameover';
-  ui.renderGameOver(payload, { myId: getMyId(), mode: 'online', pending: false });
+  app.screen = 'game';
+  ui.renderGameOver(payload, {
+    myId: getMyId(),
+    mode: 'online',
+    pending: false,
+    roomCode: payload.roomCode || app.room?.roomCode || '',
+  });
 });
 
 net.on('server.actionRejected', () => {
