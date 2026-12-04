@@ -6,11 +6,12 @@ Resumen para el subagente de código; las secciones siguientes lo desarrollan.
 
 - `n = playerCount` exacto, en `2..8`; nunca se completa hasta 8.
 - Modos de spawn: `random`, `central`, `perimeter`.
-- `central`: spawns dentro de la zona interior `[lo, hi]^2`.
-- `perimeter`: spawns en el borde sin esquinas.
+- `central`: cuadrado central de 4x4 en tableros pares y de 5x5 en tableros impares; spawns en las posiciones 2 y 4 de cada lado.
+- `perimeter`: spawns en el borde sin esquinas, repartidos de forma uniforme por el anillo de borde (separaciones consecutivas con diferencia máxima de 1 celda).
 - Distancia común al 60 por ciento: `D = clamp(round(0.6 * size), 2, 2*(size-1))`, medida con Manhattan.
 - RNG determinista `mulberry32(seed)` inyectado; sin semilla se usa `Math.random` y `seed: null`.
 - Exclusión global: `goals ∩ spawns = ∅` y goals distintos entre sí.
+- Sin alineación: el goal de cada jugador no comparte fila ni columna con su spawn.
 - Backtracking con MRV dinámico por nivel; reproducible para una misma `seed`.
 
 Documento de diseño implementable para la generación de posiciones iniciales (`spawns`) y objetivos (`goals`) de una partida de Quoridor de 2 a 8 jugadores sobre un tablero cuadrado.
@@ -59,14 +60,15 @@ Toda salida válida del generador cumple:
 | I7 | Ningún goal coincide con ningún spawn de ningún jugador: `goals ∩ spawns = ∅`. |
 | I8 | Existe un entero `D` tal que `d1(spawn_i, goal_i) = D` para todo `i`. |
 | I9 | `2 <= D <= 2*(size-1)`. |
-| I10 | Si `mode = perimeter`, cada spawn está en el borde y no es una esquina. |
-| I11 | Si `mode = central`, cada spawn está dentro de la zona interior definida en la sección 4.3. |
+| I10 | Si `mode = perimeter`, cada spawn está en el borde sin esquina y las separaciones consecutivas en el anillo de borde difieren como máximo en 1 celda. |
+| I11 | Si `mode = central`, cada spawn es una de las ocho celdas de `centralSideCells(size)` definidas en la sección 4.3. |
 | I12 | Si `mode = random`, los spawns se muestrean uniformemente sin reemplazo de todo el tablero. |
 | I13 | `sampleWithoutReplacement` valida `Number.isInteger(count) && count >= 0` antes de cualquier otra comprobación; si falla, lanza `SpawnGenerationError` con código `INSUFFICIENT_CANDIDATES`. |
 | I14 | En cada paso del muestreo, `j = i + min(span - 1, floor(rng() * span))` con `span = |pool| - i`, de modo que `i <= j < |pool|` incluso si un RNG a medida devuelve exactamente `1`. |
 | I15 | `DEFAULT_MAX_ATTEMPTS = 32` es una constante nombrada y `maxAttempts` toma ese valor por defecto; `nodeBudget` se valida y normaliza a entero `> 0` (por defecto `DEFAULT_NODE_BUDGET = 20000`). La ruta por defecto no lanza `INVALID_ATTEMPTS`. |
+| I16 | Ningún goal comparte fila ni columna con su spawn: `goal_i.r != spawn_i.r` y `goal_i.c != spawn_i.c` para todo `i`. |
 
-Las restricciones de modo se aplican a los **spawns**. Los goals solo están sujetos a I4, I6, I7 e I8. Un goal puede estar fuera de la zona central o no pertenecer al perímetro.
+Las restricciones de modo se aplican a los **spawns**. Los goals solo están sujetos a I4, I6, I7, I8 e I16. Un goal puede estar fuera de la zona central o no pertenecer al perímetro, pero nunca en la misma fila o columna que su spawn.
 
 ### 1.3 Fuera de alcance
 
@@ -116,17 +118,17 @@ En el rango `8..16` el clamp inferior nunca actúa, porque `round(0.6*size) >= 5
 
 ### 2.2 Tabla para `size = 8..16`
 
-| `size` | `0.6*size` | `round` | `D` | `2*(size-1)` | Zona central `lo..hi` | Celdas perímetro | Celdas del diamante teórico |
-|---:|---:|---:|---:|---:|---|---:|---:|
+| `size` | `0.6*size` | `round` | `D` | `2*(size-1)` | Cuadrado central `lo..hi` | Celdas perímetro | Celdas del diamante teórico |
+|---|---:|---:|---:|---:|---|---:|---:|
 | 8 | 4.8 | 5 | 5 | 14 | 2..5 | 24 | 61 |
 | 9 | 5.4 | 5 | 5 | 16 | 2..6 | 28 | 61 |
-| 10 | 6.0 | 6 | 6 | 18 | 2..7 | 32 | 85 |
-| 11 | 6.6 | 7 | 7 | 20 | 2..8 | 36 | 113 |
-| 12 | 7.2 | 7 | 7 | 22 | 3..8 | 40 | 113 |
-| 13 | 7.8 | 8 | 8 | 24 | 3..9 | 44 | 145 |
-| 14 | 8.4 | 8 | 8 | 26 | 3..10 | 48 | 145 |
-| 15 | 9.0 | 9 | 9 | 28 | 3..11 | 52 | 181 |
-| 16 | 9.6 | 10 | 10 | 30 | 4..11 | 56 | 221 |
+| 10 | 6.0 | 6 | 6 | 18 | 3..6 | 32 | 85 |
+| 11 | 6.6 | 7 | 7 | 20 | 3..7 | 36 | 113 |
+| 12 | 7.2 | 7 | 7 | 22 | 4..7 | 40 | 113 |
+| 13 | 7.8 | 8 | 8 | 24 | 4..8 | 44 | 145 |
+| 14 | 8.4 | 8 | 8 | 26 | 5..8 | 48 | 145 |
+| 15 | 9.0 | 9 | 9 | 28 | 5..9 | 52 | 181 |
+| 16 | 9.6 | 10 | 10 | 30 | 6..9 | 56 | 221 |
 
 Ejemplos focales de la fórmula canónica `D = clamp(round(0.6 * size), 2, 2*(size-1))` con `d1` Manhattan:
 
@@ -139,9 +141,9 @@ Ejemplos focales de la fórmula canónica `D = clamp(round(0.6 * size), 2, 2*(si
 
 Notas:
 
-- `lo = floor(size*0.25)`.
-- `hi = ceil(size*0.75) - 1`.
-- La zona central es inclusiva en ambos extremos: `lo <= r <= hi` y `lo <= c <= hi`.
+- `side = size % 2 === 0 ? 4 : 5`.
+- `lo = floor((size - side) / 2)` y `hi = lo + side - 1`.
+- La zona central es inclusiva en ambos extremos: `lo <= r <= hi` y `lo <= c <= hi`; en tableros pares mide 4x4 y en impares 5x5, centrado exactamente.
 - "Celdas del diamante teórico" es `1 + 2*D*(D+1)`, el número de celdas a distancia Manhattan exactamente `D` en una cuadrícula infinita. En tableros finitos y cerca de bordes hay menos celdas.
 - "Celdas perímetro" es `4*size - 8`: borde completo menos las 4 esquinas.
 
@@ -291,9 +293,9 @@ Un modo futuro, por ejemplo `symmetric` o `diagonal`, solo necesita implementar 
 
 ## 4. Estrategias de spawn
 
-Las estrategias implementan el patrón Estrategia y solo se responsabilizan de elegir `n` celdas distintas del universo que define su modo. Todas usan el mismo helper de muestreo (`sampleWithoutReplacement`, sección 4.5), de modo que la uniformidad, el consumo de RNG y el tratamiento de errores son comunes.
+Las estrategias implementan el patrón Estrategia y solo se responsabilizan de elegir `n` celdas distintas del universo que define su modo. `random` y `central` usan `sampleWithoutReplacement` (sección 4.5); `perimeter` usa un anillo de borde equiespaciado con una rotación elegida por el RNG. El tratamiento de errores es común.
 
-Convención de orden canónico: las celdas se enumeran inicialmente en orden fila-columna (`r` ascendente y, para cada `r`, `c` ascendente). Es solo el punto de partida: antes de asignar metas, cada lista de candidatos se baraja con el `rng` inyectado (sección 5.2), de modo que el orden fila-columna no sesga las posiciones finales.
+Convención de orden canónico: las celdas de `random` y `central` se enumeran inicialmente en orden fila-columna (`r` ascendente y, para cada `r`, `c` ascendente). `perimeter` las enumera en sentido horario dentro del anillo de borde. Antes de asignar metas, cada lista de candidatos se baraja con el `rng` inyectado (sección 5.2), de modo que el orden de enumeración no sesga las posiciones finales de los goals.
 
 ### 4.1 `RandomSpawnStrategy`
 
@@ -319,82 +321,112 @@ Cumple I12 por construcción: cada subconjunto de `count` celdas tiene la misma 
 
 ### 4.2 `PerimeterSpawnStrategy`
 
-Universo: borde completo menos las cuatro esquinas, `4 * size - 8` celdas. Muestreo uniforme sin reemplazo sobre ese universo.
+Universo: anillo de borde sin esquinas, `4 * (size - 2)` celdas recorridas en sentido horario. El RNG solo elige una rotación global del anillo; la separación entre spawns no depende de él.
 
 ```ts
+export function perimeterRingCells(size: number): Cell[] {
+  const cells: Cell[] = [];
+  for (let c = 1; c <= size - 2; c++) cells.push([0, c]);
+  for (let r = 1; r <= size - 2; r++) cells.push([r, size - 1]);
+  for (let c = size - 2; c >= 1; c--) cells.push([size - 1, c]);
+  for (let r = size - 2; r >= 1; r--) cells.push([r, 0]);
+  return cells;
+}
+
+export function perimeterSpawnCells(size: number, count: number, rng: Rng): Cell[] {
+  const ring = perimeterRingCells(size);
+  if (!Number.isInteger(count) || count < 0) {
+    throw new SpawnGenerationError('INSUFFICIENT_CANDIDATES', { count });
+  }
+  if (count > ring.length) {
+    throw new SpawnGenerationError('INSUFFICIENT_CANDIDATES', {
+      requested: count,
+      available: ring.length,
+    });
+  }
+  if (count === 0) return [];
+
+  const offset = Math.min(ring.length - 1, Math.floor(rng() * ring.length));
+  return Array.from({ length: count }, (_, i) => {
+    const index = (offset + Math.round((i * ring.length) / count)) % ring.length;
+    return ring[index];
+  });
+}
+
 export class PerimeterSpawnStrategy implements SpawnStrategy {
   readonly mode = 'perimeter' as const;
 
   generateCandidates(size: number, count: number, rng: Rng): Cell[] {
-    const universe: Cell[] = [];
-    for (let r = 0; r < size; r++) {
-      for (let c = 0; c < size; c++) {
-        const onBorder =
-          r === 0 || r === size - 1 || c === 0 || c === size - 1;
-        const isCorner =
-          (r === 0 || r === size - 1) && (c === 0 || c === size - 1);
-        if (onBorder && !isCorner) {
-          universe.push([r, c]);
-        }
-      }
-    }
-    return sampleWithoutReplacement(universe, count, rng);
+    return perimeterSpawnCells(size, count, rng);
   }
 }
 ```
 
-Conteo: `(size - 2)` celdas en la fila superior, `(size - 2)` en la inferior, `(size - 2)` en la columna izquierda y `(size - 2)` en la derecha; total `4 * (size - 2) = 4 * size - 8`. Para `size = 8` son 24 celdas. Cumple I10.
+Con `L = 4 * (size - 2)` y `n = count`, los índices elegidos son `(offset + round(i * L / n)) mod L`. Las separaciones consecutivas son `floor(L/n)` o `ceil(L/n)`, así que difieren como máximo en 1 celda; si `L` es divisible entre `n`, son exactamente iguales. La rotación `offset` no altera esas diferencias. Ninguna celda es esquina. Cumple I10. Para `size = 8`, `L = 24`; con 4 jugadores las separaciones son exactamente 6 celdas.
 
 ### 4.3 `CentralSpawnStrategy`
 
-Universo: zona central inclusiva definida por:
+Universo: ocho celdas fijas, en las posiciones 2 y 4 de cada lado del cuadrado central (posiciones 2 y 3 cuando el lado tiene 4 celdas):
 
 ```text
-lo = floor(size * 0.25)
-hi = ceil(size * 0.75) - 1
+side = size % 2 === 0 ? 4 : 5
+lo = floor((size - side) / 2)
+hi = lo + side - 1
+first = 1
+second = side - 2
 ```
 
 ```ts
+export function centralSquareBounds(size: number): { lo: number; hi: number; side: number } {
+  const side = size % 2 === 0 ? 4 : 5;
+  const lo = Math.floor((size - side) / 2);
+  return { lo, hi: lo + side - 1, side };
+}
+
+export function centralSideCells(size: number): Cell[] {
+  const { lo, hi, side } = centralSquareBounds(size);
+  const first = 1;
+  const second = side - 2;
+  return [
+    [lo, lo + first], [lo, lo + second],
+    [lo + first, hi], [lo + second, hi],
+    [hi, lo + second], [hi, lo + first],
+    [lo + second, lo], [lo + first, lo],
+  ];
+}
+
 export class CentralSpawnStrategy implements SpawnStrategy {
   readonly mode = 'central' as const;
 
   generateCandidates(size: number, count: number, rng: Rng): Cell[] {
-    const lo = Math.floor(size * 0.25);
-    const hi = Math.ceil(size * 0.75) - 1;
-    const universe: Cell[] = [];
-    for (let r = lo; r <= hi; r++) {
-      for (let c = lo; c <= hi; c++) {
-        universe.push([r, c]);
-      }
-    }
-    return sampleWithoutReplacement(universe, count, rng);
+    return sampleWithoutReplacement(centralSideCells(size), count, rng);
   }
 }
 ```
 
-La zona es inclusiva en ambos extremos: `lo <= r <= hi` y `lo <= c <= hi`. El número de celdas es `(hi - lo + 1)^2` y coincide con la columna "Zona central" de la tabla 2.2. Para `size = 8`, `lo = 2`, `hi = 5`, es decir, 16 celdas. Cumple I11.
+El orden recorre el cuadrado en sentido horario desde el lado superior. Los desplazamientos `first = 1` y `second = side - 2` son 0-based: en un lado de 5 celdas son las posiciones 1-based 2 y 4; en uno de 4, las posiciones 2 y 3. `count` se muestrea sin reemplazo de esas ocho celdas: con 8 jugadores se usan todas y con menos se elige un subconjunto según la semilla. Cada spawn cumple `lo <= r <= hi` y `lo <= c <= hi`. Cumple I11.
 
 ### 4.4 Capacidad mínima de candidatos
 
 La capacidad de cada modo depende solo de `size`, no de `n`. La tabla siguiente compara la capacidad con el máximo `n = 8`.
 
-| `size` | Celdas tablero | `random` | `perimeter` | Lado central | `central` | Mínimo entre modos | ¿Soporta `n <= 8`? |
-|---:|---:|---:|---:|---:|---:|---:|:---:|
-| 8 | 64 | 64 | 24 | 4 | 16 | 16 | Sí |
-| 9 | 81 | 81 | 28 | 5 | 25 | 25 | Sí |
-| 10 | 100 | 100 | 32 | 6 | 36 | 32 | Sí |
-| 11 | 121 | 121 | 36 | 7 | 49 | 36 | Sí |
-| 12 | 144 | 144 | 40 | 6 | 36 | 36 | Sí |
-| 13 | 169 | 169 | 44 | 7 | 49 | 44 | Sí |
-| 14 | 196 | 196 | 48 | 8 | 64 | 48 | Sí |
-| 15 | 225 | 225 | 52 | 9 | 81 | 52 | Sí |
-| 16 | 256 | 256 | 56 | 8 | 64 | 56 | Sí |
+| `size` | Celdas tablero | `random` | `perimeter` | `central` | Mínimo entre modos | ¿Soporta `n <= 8`? |
+|---:|---:|---:|---:|---:|---:|:---:|
+| 8 | 64 | 64 | 24 | 8 | 8 | Sí |
+| 9 | 81 | 81 | 28 | 8 | 8 | Sí |
+| 10 | 100 | 100 | 32 | 8 | 8 | Sí |
+| 11 | 121 | 121 | 36 | 8 | 8 | Sí |
+| 12 | 144 | 144 | 40 | 8 | 8 | Sí |
+| 13 | 169 | 169 | 44 | 8 | 8 | Sí |
+| 14 | 196 | 196 | 48 | 8 | 8 | Sí |
+| 15 | 225 | 225 | 52 | 8 | 8 | Sí |
+| 16 | 256 | 256 | 56 | 8 | 8 | Sí |
 
 Demostración de suficiencia para todo el rango nominal:
 
 - `random`: `size^2 >= 8^2 = 64 >= 8`.
 - `perimeter`: `4 * size - 8 >= 4 * 8 - 8 = 24 >= 8`.
-- `central`: el lado de la zona central es `w = hi - lo + 1`. Para `size >= 8`, `w >= 4` (mínimo en `size = 8`), luego `w^2 >= 16 >= 8`.
+- `central`: el cuadrado central aporta exactamente 8 celdas de spawn (dos por lado, en posiciones 2 y 4 si el lado mide 5), luego `8 >= 8`.
 
 Por tanto, para `size >= 8` y `n <= 8` los tres modos siempre tienen candidatos suficientes. En el rango nominal `INSUFFICIENT_CANDIDATES` no puede ocurrir con las estrategias incluidas; el error existe como defensa para estrategias registradas a medida, modos futuros o parámetros fuera de rango que llegasen a saltarse la validación de entrada.
 
@@ -467,11 +499,13 @@ Sea `S = {spawn_0, ..., spawn_{n-1}}` el conjunto de spawns y sea `D_eff` la dis
 ```text
 G_i = { g celda válida :
         d1(spawn_i, g) = D_eff
+        y g.r != spawn_i.r
+        y g.c != spawn_i.c
         y g ∉ S
         y g no está asignada a otro jugador }
 ```
 
-La condición `g ∉ S` implementa I7 y es global: un goal no puede coincidir con el spawn de ningún jugador, ni siquiera con el de otro. La condición "no asignada a otro jugador" implementa I6 y se controla dinámicamente durante la búsqueda.
+La condición `g ∉ S` implementa I7 y es global: un goal no puede coincidir con el spawn de ningún jugador, ni siquiera con el de otro. Las condiciones `g.r != spawn_i.r` y `g.c != spawn_i.c` implementan I16 y excluyen las celdas rectas (misma fila o columna) del spawn. La condición "no asignada a otro jugador" implementa I6 y se controla dinámicamente durante la búsqueda.
 
 El objetivo es encontrar una asignación inyectiva `i -> goal_i ∈ G_i` para todos los jugadores, con el mismo `D_eff`.
 
@@ -508,6 +542,7 @@ function assignGoals(
 
   for (let i = 0; i < n; i++) {
     const cells = cellsAtDistance(spawns[i], distance, size)
+      .filter((cell) => cell[0] !== spawns[i][0] && cell[1] !== spawns[i][1])
       .filter((cell) => !spawnSet.has(cellKey(cell)));
     if (cells.length === 0) return { status: 'fail' };
     candidates.push(sampleWithoutReplacement(cells, cells.length, rng));
@@ -563,6 +598,7 @@ function assignGoals(
 
 Detalles:
 
+- El filtro de fila/columna descarta cualquier goal recto respecto a su spawn antes de barajar; así ningún candidato viola I16.
 - `spawnSet` excluye todos los spawns antes de empezar; así ningún candidato viola I7.
 - `used` garantiza I6 en cada rama y se aplica también al filtrar opciones al recalcular MRV.
 - MRV se recalcula en cada llamada a `search` usando `remaining` y `used`; no existe un `order` precalculado. El desempate por índice de `player` más bajo evita ambigüedad.
@@ -686,43 +722,43 @@ export function generateSpawnsAndGoals({
 
 ### 5.5 Ejemplo resuelto: `size = 8`, `n = 4`, modo `perimeter`, `D = 5`
 
-Supongamos que el primer intento produce estos spawns (todos en el borde y ninguno en esquina):
+Con `size = 8`, el anillo tiene 24 celdas y 4 jugadores se colocan cada 6 celdas. Con la semilla `123456789` la rotación produce estos spawns (todos en el borde y ninguno en esquina):
 
 ```text
-Jugador A: spawn (0, 1)
-Jugador B: spawn (2, 7)
-Jugador C: spawn (7, 6)
-Jugador D: spawn (5, 0)
+Jugador A: spawn (1, 7)
+Jugador B: spawn (7, 6)
+Jugador C: spawn (6, 0)
+Jugador D: spawn (0, 1)
 ```
 
-`S = {(0,1), (2,7), (7,6), (5,0)}`. Candidatos a distancia Manhattan exactamente 5 que no pertenecen a `S`, enumerados en orden fila-columna antes de barajar:
+`S = {(1,7), (7,6), (6,0), (0,1)}`. Candidatos a distancia Manhattan exactamente 5 que no pertenecen a `S` y que no comparten fila ni columna con su spawn, enumerados en orden fila-columna antes de barajar:
 
 | Jugador | Spawn | Nº candidatos | Candidatos |
-|---|---|---|---:|
-| A | `(0,1)` | 7 | `(0,6)`, `(1,5)`, `(2,4)`, `(3,3)`, `(4,0)`, `(4,2)`, `(5,1)` |
-| B | `(2,7)` | 8 | `(0,4)`, `(1,3)`, `(2,2)`, `(3,3)`, `(4,4)`, `(5,5)`, `(6,6)`, `(7,7)` |
-| C | `(7,6)` | 7 | `(2,6)`, `(3,5)`, `(3,7)`, `(4,4)`, `(5,3)`, `(6,2)`, `(7,1)` |
-| D | `(5,0)` | 8 | `(0,0)`, `(1,1)`, `(2,2)`, `(3,3)`, `(4,4)`, `(5,5)`, `(6,4)`, `(7,3)` |
+|---|---|---|---:|---|
+| A | `(1,7)` | 6 | `(0,3)`, `(1,2)`, `(2,3)`, `(3,4)`, `(4,5)`, `(5,6)` |
+| B | `(7,6)` | 4 | `(3,5)`, `(4,4)`, `(5,3)`, `(6,2)` |
+| C | `(6,0)` | 5 | `(2,1)`, `(3,2)`, `(4,3)`, `(5,4)`, `(7,4)` |
+| D | `(0,1)` | 4 | `(1,5)`, `(2,4)`, `(3,3)`, `(4,2)` |
 
 Tras barajar cada lista con el `rng`, MRV recalcula los pendientes en cada nivel y el desempate por índice más bajo resuelve las igualdades. Una posible asignación es:
 
 | Paso | Jugador | Candidato elegido | Estado |
 |---:|---|---|---|
-| 1 | A | `(5,1)` | primero libre de A tras el barajado |
-| 2 | C | `(7,1)` | no usado por A |
-| 3 | B | `(5,5)` | no usado por A ni C |
-| 4 | D | `(6,4)` | no usado por A, B ni C |
+| 1 | A | `(5,6)` | primero libre de A tras el barajado |
+| 2 | B | `(5,3)` | no usado por A |
+| 3 | C | `(4,3)` | no usado por A ni B |
+| 4 | D | `(3,3)` | no usado por A, B ni C |
 
 Resultado:
 
 ```text
-goal_A = (5,1)   d1((0,1),(5,1)) = 5
-goal_B = (5,5)   d1((2,7),(5,5)) = 3 + 2 = 5
-goal_C = (7,1)   d1((7,6),(7,1)) = 5
-goal_D = (6,4)   d1((5,0),(6,4)) = 1 + 4 = 5
+goal_A = (5,6)   d1((1,7),(5,6)) = 4 + 1 = 5
+goal_B = (5,3)   d1((7,6),(5,3)) = 2 + 3 = 5
+goal_C = (4,3)   d1((6,0),(4,3)) = 2 + 3 = 5
+goal_D = (3,3)   d1((0,1),(3,3)) = 3 + 2 = 5
 ```
 
-Los cuatro goals son distintos entre sí, ninguno coincide con un spawn y el barajado evita concentrarlos en la fila 0. Con otra semilla la asignación será distinta pero seguirá cumpliendo las invariantes. La rama elegida tiene éxito sin retroceso. Si una elección temprana bloquease a un jugador posterior, el backtracking probaría el siguiente candidato de la lista barajada, y así sucesivamente hasta agotar el presupuesto o encontrar matching. En este ejemplo `relaxed = false`, `goalDistance = 5` y `attempts = 1`.
+Los cuatro goals son distintos entre sí, ninguno coincide con un spawn, ninguno comparte fila o columna con su spawn y el barajado evita concentrarlos en la fila 0. Con otra semilla la rotación y la asignación serán distintas pero seguirán cumpliendo las invariantes. La rama elegida tiene éxito sin retroceso. Si una elección temprana bloquease a un jugador posterior, el backtracking probaría el siguiente candidato de la lista barajada, y así sucesivamente hasta agotar el presupuesto o encontrar matching. En este ejemplo `relaxed = false`, `goalDistance = 5` y `attempts = 1`.
 
 ---
 
@@ -804,7 +840,7 @@ generateSpawnsAndGoals({size, playerCount, mode, rng, seed, maxAttempts, nodeBud
           relaxed: asignacion.goalDistance != D_base
         }
       }
-      validateResult(resultado, size, mode)   // I1-I12; I13-I15 por contrato (ver 1.4)
+      validateResult(resultado, size, mode)   // I1-I12, I16; I13-I15 por contrato (ver 1.4)
       devolver resultado
     capturar error:
       si código == INSUFFICIENT_CANDIDATES: propagar
@@ -829,11 +865,12 @@ generateSpawnsAndGoals({size, playerCount, mode, rng, seed, maxAttempts, nodeBud
 | I7 | `spawnSet` y `goalSet` son disjuntos. |
 | I8 | `d1(spawn_i, goal_i) === meta.goalDistance` para todo `i`. |
 | I9 | `2 <= meta.goalDistance <= 2*(size-1)`. |
-| I10 | Si `mode === 'perimeter'`, cada spawn está en el borde y no es esquina. |
-| I11 | Si `mode === 'central'`, cada spawn cumple `lo <= r <= hi` y `lo <= c <= hi`. |
+| I10 | Si `mode === 'perimeter'`, cada spawn está en el borde sin esquina y las separaciones consecutivas del anillo difieren como máximo en 1 celda. |
+| I11 | Si `mode === 'central'`, cada spawn pertenece a `centralSideCells(size)`. |
 | I12 | Se garantiza por construcción: la estrategia `random` muestrea uniformemente sobre todo el tablero. No es verificable sobre una sola salida; se cubre con tests estadísticos y de propiedades. |
+| I16 | `goals[i].r !== spawns[i].r` y `goals[i].c !== spawns[i].c` para todo `i`. |
 
-I13, I14 e I15 no se comprueban en `validateResult` porque afectan al helper de muestreo y a la normalización de opciones, que ocurren antes de la validación del resultado; se verifican según la sección 1.4. El conjunto completo de invariantes del generador es por tanto I1..I15.
+I13, I14 e I15 no se comprueban en `validateResult` porque afectan al helper de muestreo y a la normalización de opciones, que ocurren antes de la validación del resultado; se verifican según la sección 1.4. El conjunto completo de invariantes del generador es por tanto I1..I16.
 
 ### 6.4 Complejidad
 
@@ -841,8 +878,8 @@ I13, I14 e I15 no se comprueban en `validateResult` porque afectan al helper de 
 |---|---|---|
 | Construir universo `random` | `O(size^2)` | `O(size^2)` |
 | Construir universo `perimeter` | `O(size)` | `O(size)` |
-| Construir universo `central` | `O(size^2)` | `O(size^2)` |
-| Muestreo sin reemplazo | `O(size^2 + n)` en `random`; `O(size + n)` en `perimeter`; `O(size^2 + n)` en `central` | `O(size^2)` por la copia |
+| Construir universo `central` | `O(1)` | `O(1)` |
+| Selección de spawns | `O(size^2 + n)` en `random`; `O(size + n)` en `perimeter`; `O(n)` en `central` | `O(size^2)` en `random`, `O(size)` en `perimeter`, `O(1)` en `central` |
 | Candidatos de goals | `O(n * size^2)` | `O(n * size^2)` |
 | Backtracking | `O(nodeBudget * n)` como cota superior | `O(n)` recursión + `O(n * size^2)` listas |
 | Por intento | `O(size^2 + n * size^2 + nodeBudget * n)` | `O(n * size^2)` |
@@ -903,15 +940,15 @@ export class InvalidConfigError extends Error {
 | `SpawnGenerationError` | `INSUFFICIENT_CANDIDATES` | El universo de una estrategia tiene menos de `n` celdas. Defensivo: no ocurre en el rango nominal. | Rechazar con `422`, toast "configuración no soportada", no crear sala ni modificar estado existente. |
 | `SpawnGenerationError` | `GOAL_ASSIGNMENT_FAILED` | Ninguna distancia común del fallback produce matching para un conjunto de spawns. Interno de un intento. | Lo captura el generador para reintentar; si se expone, rechazar con `422` y toast. |
 | `SpawnGenerationError` | `RETRY_EXHAUSTED` | Se agotaron `maxAttempts` sin un resultado válido. | Rechazar con `422`, toast "no se pudo generar la partida", registrar semilla y modo; permitir reintentar con nueva semilla. |
-| `SpawnGenerationError` | `INVARIANT_VIOLATION` | La validación final detecta un fallo interno de I1-I15. | Rechazar con `500`, abortar la creación, alerta de telemetría; nunca publicar estado parcial. |
+| `SpawnGenerationError` | `INVARIANT_VIOLATION` | La validación final detecta un fallo interno de I1-I16. | Rechazar con `500`, abortar la creación, alerta de telemetría; nunca publicar estado parcial. |
 
 ### 7.3 Contrato de no mutación y RNG
 
 - `generateSpawnsAndGoals` no modifica estado global, ni el registro de estrategias, ni los arrays de entrada.
-- Las estrategias crean sus propios universos y `sampleWithoutReplacement` copia antes de mezclar.
+- Las estrategias crean sus propias listas de candidatos: `random` y `central` usan `sampleWithoutReplacement`, que copia antes de mezclar; `perimeter` construye el anillo y aplica una rotación elegida por el RNG.
 - El resultado contiene arrays nuevos; el llamador puede mutarlos sin afectar al generador.
 - Si el llamador inyecta `rng`, el generador **no llama** a `Math.random` en ningún punto. `Math.random` es únicamente el valor por defecto cuando no se inyecta RNG.
-- El mismo `rng` se usa para muestrear spawns y para barajar los candidatos de metas; no hay otras fuentes de aleatoriedad.
+- El mismo `rng` se usa para elegir spawns (muestreo o rotación del anillo) y para barajar los candidatos de metas; no hay otras fuentes de aleatoriedad.
 - El generador no llama a `Date.now()`, `performance.now()` ni temporizadores. Los presupuestos son numéricos y fijos.
 - `meta.seed` es un eco del valor recibido. El generador no reconstruye el RNG a partir de la semilla; eso lo hace el llamador con `mulberry32(seed)`.
 
@@ -1033,8 +1070,8 @@ Resultado ilustrativo (mismo escenario que la sección 5.5):
 
 ```json
 {
-  "spawns": [[0, 1], [2, 7], [7, 6], [5, 0]],
-  "goals": [[5, 1], [5, 5], [7, 1], [6, 4]],
+  "spawns": [[1, 7], [7, 6], [6, 0], [0, 1]],
+  "goals": [[5, 6], [5, 3], [4, 3], [3, 3]],
   "meta": {
     "mode": "perimeter",
     "seed": 123456789,
@@ -1045,7 +1082,7 @@ Resultado ilustrativo (mismo escenario que la sección 5.5):
 }
 ```
 
-A partir de ahí, `assignColorIndex` ordena los spawns por fila y columna. El orden de rangos es `(0,1) -> 0`, `(2,7) -> 1`, `(5,0) -> 2`, `(7,6) -> 3`, así que los jugadores A, B, C y D reciben `colorIndex` 0, 1, 3 y 2 respectivamente.
+A partir de ahí, `assignColorIndex` ordena los spawns por fila y columna. El orden de rangos es `(0,1) -> 0`, `(1,7) -> 1`, `(6,0) -> 2`, `(7,6) -> 3`, así que los jugadores A, B, C y D reciben `colorIndex` 1, 3, 2 y 0 respectivamente.
 
 ---
 
@@ -1054,17 +1091,18 @@ A partir de ahí, `assignColorIndex` ordena los spawns por fila y columna. El or
 | Caso | Comportamiento esperado |
 |---|---|
 | `size = 8`, `n = 8`, `random` | Universo de 64 celdas; 8 spawns únicos; `D = 5`. |
-| `size = 8`, `n = 8`, `perimeter` | Universo de 24 celdas; 8 spawns únicos del borde sin esquinas; `D = 5`; nunca `INSUFFICIENT_CANDIDATES`. |
-| `size = 8`, `n = 8`, `central` | Universo de 16 celdas (`2..5`); 8 spawns únicos; margen suficiente. |
-| `size = 16`, `n = 8` | `D = 10`; perímetro 56 y central 64; holgura amplia. |
-| Goals en esquinas | Permitido. I7 solo prohíbe que un goal coincida con un spawn. El ejemplo de 5.5 usa `(0,0)` como goal. |
-| Spawn en esquina | Permitido en `random`; prohibido en `perimeter` (I10). `central` tampoco incluye esquinas. |
+| `size = 8`, `n = 8`, `perimeter` | Anillo de 24 celdas; 8 spawns únicos del borde sin esquinas, separados exactamente por 3 celdas; `D = 5`; nunca `INSUFFICIENT_CANDIDATES`. |
+| `size = 8`, `n = 8`, `central` | Cuadrado `2..5`; 8 spawns en posiciones 2 y 3 de cada lado; margen suficiente. |
+| `size = 16`, `n = 8` | `D = 10`; perímetro 56 y central 8 casillas de lado; holgura amplia para goals. |
+| Goals en esquinas | Permitido. I7 solo prohíbe que un goal coincida con un spawn, e I16 solo prohíbe alineación con el spawn propio. |
+| Goal alineado con su spawn | Prohibido por I16: se descartan los candidatos con `g.r === spawn_i.r` o `g.c === spawn_i.c`. |
+| Spawn en esquina | Permitido en `random`; prohibido en `perimeter` (I10), que además reparte los spawns de forma uniforme. `central` solo usa casillas centrales de lado, nunca esquinas. |
 | `D` cerca del máximo | `D_max = 2*(size-1)` solo lo alcanzan pares de esquinas opuestas. Con `n > 2` no hay matching posible; el fallback baja la distancia y marca `relaxed = true`. En `perimeter`, como los spawns no pueden ser esquinas, `D_max` es directamente inalcanzable y también se relaja. |
 | `D` fuera de rango en fallback | `distanceOrder` omite valores `< 2` o `> 2*(size-1)`; nunca se genera un `D_eff` inválido (I9). |
-| Spawn y goal del mismo jugador | No pueden coincidir porque `D >= 2`; además I7 lo prohíbe explícitamente. |
+| Spawn y goal del mismo jugador | No pueden coincidir porque `D >= 2`; además I7 lo prohíbe explícitamente e I16 impide que estén en la misma fila o columna. |
 | Goal igual a otro spawn | Imposible: todos los candidatos se filtran contra `spawnSet` antes de asignar (I7). |
-| Simetría | No se garantiza. `random` puede producir configuraciones asimétricas; es válido. Un modo simétrico futuro puede registrarse como estrategia nueva. |
-| Tableros impares (`size = 9, 11, ...`) | Las fórmulas `lo = floor(size*0.25)` y `hi = ceil(size*0.75)-1` siguen siendo válidas; la zona central tiene lado impar. |
+| Simetría | No se garantiza para los goals. `random` puede producir configuraciones asimétricas; es válido. En `perimeter`, los spawns sí son equiespaciados en el anillo. |
+| Tableros impares (`size = 9, 11, ...`) | `side = 5`, `lo = floor((size-5)/2)` y `hi = lo + 4`; los spawns ocupan las posiciones 2 y 4 de cada lado del cuadrado 5x5. |
 | Semilla `0` | `mulberry32(0)` es válido y determinista; `seed >>> 0` produce `0`. |
 | Semilla negativa | `mulberry32(-1)` normaliza con `>>> 0`; la secuencia es determinista. `meta.seed` conserva el valor recibido. |
 | Semilla `null` con `Math.random` | No hay reproducibilidad; `meta.seed` debe ser `null`. El generador no debe fingir una semilla. |
@@ -1082,18 +1120,18 @@ Todas las filas con `seed` numérica son deterministas. Las celdas marcadas **go
 | # | `size` | `n` | `mode` | `seed` | `D` base | Propiedades esperadas |
 |---:|---:|---:|---|---:|---:|---|
 | 1 | 8 | 2 | `random` | `0` | 5 | 2 spawns y 2 goals únicos; `d1 = 5`; sin solape; `relaxed` y `attempts` golden. |
-| 2 | 8 | 4 | `perimeter` | `123456789` | 5 | 4/4; todos los spawns en borde sin esquinas; `d1 = 5`; sin solape; `relaxed` y `attempts` golden. |
-| 3 | 8 | 8 | `perimeter` | `42` | 5 | 8/8 desde 24 candidatos; spawns de borde no esquina; sin solape; `relaxed` y `attempts` golden. |
+| 2 | 8 | 4 | `perimeter` | `123456789` | 5 | 4/4 equiespaciados en el anillo de borde sin esquinas; `d1 = 5`; sin solape; `relaxed` y `attempts` golden. |
+| 3 | 8 | 8 | `perimeter` | `42` | 5 | 8/8 equiespaciados cada 3 celdas del anillo; sin solape; `relaxed` y `attempts` golden. |
 | 4 | 8 | 8 | `central` | `1` | 5 | 8/8 dentro de `2..5`; sin solape; `relaxed` y `attempts` golden. |
 | 5 | 9 | 3 | `central` | `0xFFFFFFFF` | 5 | 3/3 dentro de `2..6`; `d1 = 5`; determinista con semilla máxima de 32 bits. |
 | 6 | 10 | 5 | `random` | `-1` | 6 | 5/5; semilla negativa normalizada; `d1 = 6`; sin solape. |
-| 7 | 12 | 6 | `perimeter` | `987654321` | 7 | 6/6 desde 40 candidatos de perímetro; `d1 = 7`; sin solape. |
-| 8 | 13 | 8 | `central` | `7` | 8 | 8/8 dentro de `3..9`; `d1 = 8`; sin solape. |
+| 7 | 12 | 6 | `perimeter` | `987654321` | 7 | 6/6 equiespaciados en un anillo de 40 celdas; `d1 = 7`; sin solape. |
+| 8 | 13 | 8 | `central` | `7` | 8 | 8/8 dentro de `4..8`; `d1 = 8`; sin solape. |
 | 9 | 15 | 7 | `random` | `555` | 9 | 7/7; `d1 = 9`; sin solape; `relaxed` y `attempts` golden. |
 | 10 | 16 | 8 | `random` | `2026` | 10 | 8/8; `d1 = 10`; sin solape; `relaxed` y `attempts` golden. |
-| 11 | 16 | 8 | `perimeter` | `9` | 10 | 8/8 desde 56 candidatos; `d1 = 10`; sin solape. |
-| 12 | 16 | 8 | `perimeter` | `123` | 10 | 8/8 desde 56 candidatos; `d1 = 10`; sin solape. |
-| 13 | 16 | 2 | `central` | `0` | 10 | 2/2 dentro de `4..11`; `d1 = 10`; sin solape. |
+| 11 | 16 | 8 | `perimeter` | `9` | 10 | 8/8 equiespaciados en un anillo de 56 celdas; `d1 = 10`; sin solape. |
+| 12 | 16 | 8 | `perimeter` | `123` | 10 | 8/8 equiespaciados en un anillo de 56 celdas; `d1 = 10`; sin solape. |
+| 13 | 16 | 2 | `central` | `0` | 10 | 2/2 dentro de `6..9`; `d1 = 10`; sin solape. |
 | 14 | 8 | 8 | `random` | `1` | 5 | 8/8 desde 64 celdas; `d1 = 5`; uniformidad verificada por propiedades estadísticas, no por una salida única. |
 | 15 | 8 | 2 | `central` | `2` | 5 | 2/2 dentro de `2..5`; `d1 = 5`; sin solape; `relaxed` y `attempts` golden. |
 | 16 | 12 | 4 | `random` | `1..200` | 7 | 4 goals por semilla con cobertura de filas, columnas, bordes y zona interior; `d1 = 7`; sin solape. |
@@ -1143,20 +1181,20 @@ for (const size of range(8, 16)) {
 
 Propiedades a cubrir:
 
-1. I1-I15 para todas las combinaciones `size × n × mode` del rango nominal.
+1. I1-I16 para todas las combinaciones `size × n × mode` del rango nominal.
 2. Misma semilla y mismos parámetros producen resultados profundamente iguales, incluido `meta`.
 3. El RNG inyectado es la única fuente de aleatoriedad: sustituir `Math.random` por una función que lance un error y comprobar que la generación con `rng` inyectado sigue funcionando.
 4. `seed: null` con `Math.random` simulado produce `meta.seed === null` y resultados reproducibles bajo el mismo mock.
 5. No mutación: congelar los arrays de entrada y comprobar que no cambian; comprobar que el resultado no comparte referencias con el universo interno.
-6. Modo `perimeter`: todos los spawns en el borde y ninguno en esquina.
-7. Modo `central`: todos los spawns dentro de `[lo, hi]^2`.
+6. Modo `perimeter`: todos los spawns en el borde sin esquina y separaciones consecutivas del anillo dentro de `[floor(L/n), ceil(L/n)]`, con diferencia máxima de 1 celda.
+7. Modo `central`: todos los spawns en `centralSideCells(size)` (posiciones 2 y 4 de cada lado si `size` es impar; 2 y 3 si es par).
 8. Modo `random`: cobertura estadística aproximada de celdas y comprobación de unicidad.
 9. Fallback: con spawns fabricados que fallen en `D` base, verificar que `goalDistance` cambia y `relaxed === true`.
 10. Presupuesto: `nodeBudget` bajo produce `status: 'budget'` en el asignador y `RETRY_EXHAUSTED` en el generador con `maxAttempts = 1`.
 11. I13: `sampleWithoutReplacement` con `count` negativo, no entero o `NaN` lanza `INSUFFICIENT_CANDIDATES` sin consumir RNG; con `count = 0` devuelve `[]`.
 12. I14: un RNG que devuelve siempre `1` mantiene el índice en `[i, |pool|)` y produce `count` celdas válidas y distintas.
 13. I15: al omitir presupuestos se usan `32` y `20000`; los valores no enteros o `<= 0` se normalizan sin lanzar `INVALID_ATTEMPTS`.
-14. Distribución de metas: con semillas fijas, las goals aparecen en varias filas y columnas (incluidas la fila inferior y la zona interior), sin concentrarse en la fila 0; se comprueban además unicidad, equidistancia y ausencia de solape con spawns.
+14. Distribución de metas: con semillas fijas, las goals aparecen en varias filas y columnas (incluidas la fila inferior y la zona interior), sin concentrarse en la fila 0; se comprueban además unicidad, equidistancia, ausencia de solape con spawns y que ninguna meta comparte fila ni columna con su spawn (I16).
 
 ### 10.2 Pruebas de error
 
@@ -1172,5 +1210,6 @@ Propiedades a cubrir:
 | Estrategia de prueba con universo menor que `n` | `SpawnGenerationError` con `code = 'INSUFFICIENT_CANDIDATES'`. |
 | `maxAttempts = 1` con asignación forzada a fallar | `SpawnGenerationError` con `code = 'RETRY_EXHAUSTED'`. |
 | Violación inyectada de I7 en un resultado de prueba | `SpawnGenerationError` con `code = 'INVARIANT_VIOLATION'`. |
+| Violación inyectada de I16 en un resultado de prueba | `SpawnGenerationError` con `code = 'INVARIANT_VIOLATION'`. |
 
 En todas las pruebas de error se comprueba además que no se ha creado ni modificado ninguna sala, que no se ha emitido estado público y que el error incluye `details` suficiente para diagnosticar la configuración.

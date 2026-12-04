@@ -12,7 +12,7 @@
 Resumen normativo para los subagentes de UI y CSS. Si el resto del documento entra en conflicto con esta sección, prevalece el código.
 
 - **Pantallas reales:** `home`, `create`, `join`, `local`, `queue`, `lobby`, `game` (`SCREENS` en `public/js/state.js` y `data-screen` en `public/index.html`). El resultado al final de la partida es un panel dentro de `game`, no una pantalla propia.
-- **Paleta canónica:** `PLAYER_COLORS` en `state.js` tiene 20 colores (índices 0..19, tabla completa en §10.1); se exponen como `--color-player-0` a `--color-player-19` y se aplican con `colorVar(colorIndex)`.
+- **Paleta canónica:** `PLAYER_COLORS` en `state.js` tiene 8 colores (índices 0..7, tabla completa en §10.1): Rojo, Azul claro, Azul oscuro, Rosa, Naranja, Amarillo, Verde claro y Verde oscuro; se exponen como `--color-player-0` a `--color-player-7` y se aplican con `colorVar(colorIndex)`.
 - **Grid real:** 2n + 1 pistas por eje con canal de pared al inicio y al final; celdas en pistas pares y paredes/anclas en impares (ver §7.4).
 - **Alias:** 2–16 code points, solo letras Unicode, números, espacio, `_` y `-`; sin emojis.
 - **Capa de presentación:** `public/css/styles.css` y `public/js/main.js` son los dos módulos que la completan y están aún por crear.
@@ -136,7 +136,7 @@ Obligatorio en todas las pantallas:
 | `home` | Identidad y elección de modo. | Carga inicial, “Salir al inicio”. | Crear, unirse, casual, local. |
 | `create` | Formulario previo de creación de sala. | Botón “Crear partida”. | `lobby` host al recibir `server.roomCreated`; `home` al cancelar. |
 | `join` | Introducir código y unirse. | Botón “Unirse a partida”. Deep-link `?room=CODE`: **Fuera de v1**. | `lobby` al recibir `server.roomJoined`; `home`. |
-| `local` | Configuración de pass-and-play. | Botón “Jugar en un mismo dispositivo”. | `game` local al empezar; `home`. |
+| `local` | Configuración de pass-and-play. | Botón “Partida local”. | `game` local al empezar; `home`. |
 | `queue` | Cola de matchmaking casual. | Botón “Partida casual”. | `game` al recibir `server.matchFound` + `server.gameStarted`; `home` al cancelar. |
 | `lobby` | Sala de espera host o invitado. | `roomCreated`, `roomJoined`, `rematchLobby`. | `game` al `server.gameStarted`; `home` al salir. |
 | `game` | Partida online o local; al terminar, el lateral muestra resultado y revancha. | `gameStarted` o inicio local. | `lobby` al `server.rematchLobby`; `home` al salir del resultado; reconexión. |
@@ -193,7 +193,7 @@ Reconexión (en cualquier pantalla de sala):
 |---|---|---|---|
 | `home` | `create` | Clic en “Crear partida” con alias válido. | Sí. |
 | `home` | `join` | Clic en “Unirse a partida”. `?room=CODE`: **Fuera de v1**. | Sí. |
-| `home` | `local` | Clic en “Jugar en un mismo dispositivo”. | Sí. |
+| `home` | `local` | Clic en “Partida local”. | Sí. |
 | `home` | `queue` | Clic en “Partida casual”. | Sí. |
 | `create` | `lobby` | `server.roomCreated`. | Sí. |
 | `create` | `home` | Cancelar o error de creación. | Sí. |
@@ -247,53 +247,75 @@ Reconexión (en cualquier pantalla de sala):
 
 ### 3.1 Layout
 
-Dos columnas en desktop:
+Una sola vista, sin scroll en escritorio y tablet ancha:
 
-- **Izquierda (60–65 %):** logo, título, descripción breve, campo de alias, mensaje de validación y 4 botones de acción.
-- **Derecha (35–40 %):** desplegable/modal “Cómo jugar”, con resumen de reglas y estados.
-- En tablet y móvil se apila: intro, alias, acciones y “Cómo jugar” debajo.
+- **Izquierda (≈55–60 %):** título en dos líneas, subtítulo breve, alias, preferencias de color y cuatro acciones en cuadrícula 2×2.
+- **Derecha (≈40–45 %):** ilustración decorativa de tablero (`aria-hidden="true"`), sin interacción ni estado de partida.
+- `body[data-screen="home"]` oculta el pie y ajusta `app-main` para que el contenido quepa en el viewport.
+- ≥768 px: dos columnas; <768 px: una columna con el tablero arriba y reducido. Con altura ≤700 px se oculta el subtítulo; si además el ancho es <768 px y la altura ≤620 px, se oculta el tablero.
+- `#howto-panel` es un desplegable flotante dentro de `.home__help`; no reserva espacio en el layout y se pinta por encima del contenido.
+- Los textos auxiliares de alias y de color se han retirado; la validación de alias se muestra solo en `#alias-error`.
 
 ```html
-<main class="home">
-  <section class="home__intro" aria-labelledby="home-title">
-    <img class="home__logo" src="/assets/logo.svg" alt="" width="48" height="48">
-    <h1 id="home-title" class="home__title">Quoridor</h1>
-    <p class="home__lead">Bloquea, salta y alcanza tu meta antes que nadie.</p>
+<main id="main-content" class="app-main">
+  <section class="screen screen--home" data-screen="home" aria-labelledby="home-title">
+    <div class="home">
+      <div class="home__panel">
+        <div class="home__intro">
+          <h1 id="home-title" class="home__title">Traza tu ruta.<span>Ciérrale el paso.</span></h1>
+          <p class="home__lead">Mueve, bloquea y llega a tu meta antes que nadie.</p>
+        </div>
 
-    <form class="join-form" novalidate>
-      <label class="field__label" for="alias">Tu alias</label>
-      <input
-        id="alias"
-        class="field__input"
-        name="alias"
-        type="text"
-        inputmode="text"
-        autocomplete="nickname"
-        maxlength="16"
-        aria-describedby="alias-help alias-error"
-        required>
-      <p id="alias-help" class="field__help">2–16 caracteres. Letras, números, espacio, guion y guion bajo.</p>
-      <p id="alias-error" class="field__error" role="alert" hidden></p>
-     </form>
+        <form id="alias-form" class="field alias-form" novalidate>
+          <label class="field__label" for="alias">Tu alias</label>
+          <input id="alias" class="field__input" name="alias" type="text"
+                 inputmode="text" autocomplete="nickname" maxlength="16"
+                 placeholder="Escribe tu alias" aria-describedby="alias-error" required>
+          <p id="alias-error" class="field__error" role="alert" hidden></p>
 
-     <div class="home__actions" aria-label="Acciones principales">
-      <button class="button button--primary" data-home-action="casual" disabled>Partida casual</button>
-      <button class="button button--secondary" data-home-action="create" disabled>Crear partida</button>
-      <button class="button button--secondary" data-home-action="join" disabled>Unirse a partida</button>
-      <button class="button button--ghost" data-home-action="local" disabled>Jugar en un mismo dispositivo</button>
+          <div class="color-preferences">
+            <div class="color-preferences__field">
+              <span id="favorite-color-label" class="field__label">Color favorito</span>
+              <div id="favorite-color" class="color-picker" role="radiogroup"
+                   aria-labelledby="favorite-color-label"></div>
+            </div>
+            <div class="color-preferences__field">
+              <span id="alt-color-label" class="field__label">Color alternativo</span>
+              <div id="alt-color" class="color-picker" role="radiogroup"
+                   aria-labelledby="alt-color-label"></div>
+            </div>
+          </div>
+        </form>
+
+        <div class="home__actions" role="group" aria-label="Acciones principales">
+          <button class="button button--primary" type="button" data-home-action="casual" disabled>Partida casual</button>
+          <button class="button button--secondary" type="button" data-home-action="create" disabled>Crear partida</button>
+          <button class="button button--secondary" type="button" data-home-action="join" disabled>Unirse a partida</button>
+          <button class="button button--ghost" type="button" data-home-action="local" disabled>Partida local</button>
+        </div>
+
+        <div class="home__help">
+          <button id="howto-toggle" class="disclosure home__howto-toggle" type="button"
+                  aria-expanded="false" aria-controls="howto-panel">
+            <span id="howto-title">Cómo jugar</span>
+            <span class="disclosure__chevron" aria-hidden="true">⌄</span>
+          </button>
+          <div id="howto-panel" class="howto home__howto" hidden>...</div>
+          <p id="home-connection-hint" class="field__help" role="status"></p>
+        </div>
+      </div>
+
+      <div class="home__visual" aria-hidden="true">
+        <div class="home-board">
+          <div class="home-board__surface">...</div>
+        </div>
+      </div>
     </div>
   </section>
-
-  <aside class="home__howto" aria-labelledby="howto-title">
-    <button class="disclosure" aria-expanded="false" aria-controls="howto-panel">
-      Cómo jugar
-    </button>
-    <section id="howto-panel" class="howto" hidden>...</section>
-  </aside>
 </main>
 ```
 
-El bloque es ilustrativo: en `public/index.html` los botones llevan `type="button"`, el formulario es `#alias-form` y el panel es un `div#howto-panel`. El logo SVG y los iconos SVG del ejemplo son **Fuera de v1**.
+El bloque resume la estructura real. Los botones incluyen `type="button"`, el alias usa `#alias-form` y el panel es un `div#howto-panel`. El logo SVG y los iconos SVG son **Fuera de v1**; el tablero de la derecha es puramente decorativo.
 
 El selector de tema vive en la cabecera (`<header class="site-header">`), disponible en todas las pantallas, con dos botones icono: `☀` para modo claro y `☾` para modo oscuro. El grupo lleva `role="group"` y `aria-label="Tema de color"`; cada botón tiene su propio `aria-label`, `title` y `aria-pressed`, y el seleccionado se resalta con `.theme-setting .icon-button[aria-pressed="true"]`. `ui.applyPrefs()` aplica `data-theme="dark"|"light"` en `<html>` y actualiza el `meta[name="theme-color"]`, de modo que el tema elegido se mantiene tras recargar.
 
@@ -346,16 +368,26 @@ Comportamiento:
 | Casual | “Partida casual” | Primario relleno (`--color-accent`). | Glifo `⚡` en `.button__icon`; SVG 20 px: **Fuera de v1**. | Habilitado solo con alias válido. |
 | Crear | “Crear partida” | Secundario con borde de acento. | Glifo `＋` en `.button__icon`; SVG 20 px: **Fuera de v1**. | Habilitado solo con alias válido. |
 | Unirse | “Unirse a partida” | Secundario neutro. | Glifo `→` en `.button__icon`. | Habilitado solo con alias válido. |
-| Local | “Jugar en un mismo dispositivo” | Terciario/texto. | Glifo `◍` en `.button__icon`. | Habilitado solo con alias válido. |
+| Local | “Partida local” | Terciario/texto. | Glifo `◍` en `.button__icon`. | Habilitado solo con alias válido. |
 
-- Todos: altura mínima 44 px, ancho completo de la columna, texto alineado a la izquierda con icono a la izquierda, `:hover`, `:focus-visible`, `:active`.
+- Todos: altura mínima 44 px, ancho completo de su celda en la cuadrícula 2×2, texto alineado a la izquierda con icono a la izquierda, `:hover`, `:focus-visible`, `:active`.
 - Deshabilitados: `disabled`, opacidad 0.55, cursor `not-allowed`, sin sombra; el motivo se explica una sola vez bajo el campo.
 - Al pulsar Enter en el alias válido, el foco pasa al primer botón habilitado; no se envía ninguna acción automáticamente.
 - No usar emojis como iconos funcionales. Los glifos presentes en el HTML se consideran decorativos y `aria-hidden`; sustituirlos por SVG queda **Fuera de v1**.
 
-### 3.4 “Cómo jugar”
+### 3.4 Preferencias de color
 
-El HTML implementa el desplegable accesible con `#howto-toggle` y `#howto-panel`. La variante modal (`<dialog>` o contenedor con `role="dialog"`) y el panel lateral de desktop son **Fuera de v1 (opcional)**.
+- La pantalla de inicio incluye dos selectores visuales: `Color favorito` y `Color alternativo`.
+- UI: usan la misma paleta de muestras circulares que el modo local (`.color-picker` con radios y `--swatch-color`), mostrando el color real; el nombre queda como tooltip/etiqueta accesible.
+- Opciones canónicas: los 8 colores de `PLAYER_COLORS`/`PLAYER_COLOR_NAMES` (`state.js`), en el mismo orden de índices 0..7.
+- Persistencia local: se guardan junto a preferencias en `quoridor.prefs` y se reflejan en claves espejo `quoridor.favoriteColor`/`quoridor.altColor`.
+- Validación cliente: índices 0..7; el favorito y alternativo no pueden ser iguales (al cambiar uno, el otro se ajusta automáticamente).
+- Uso al entrar en partida: se envían en `client.createRoom`, `client.joinRoom` y `client.quickPlay`. El servidor intenta favorito, luego alternativo; si ambos están ocupados, asigna un color libre aleatorio.
+- Modo local: al resetear/renderizar la configuración local, el primer jugador toma por defecto el color favorito y el segundo el alternativo (si está libre), manteniendo la posibilidad de intercambio manual existente.
+
+### 3.5 “Cómo jugar”
+
+El HTML implementa el desplegable accesible con `#howto-toggle` y `#howto-panel`. En `home`, el panel aparece como capa flotante dentro de `.home__help`, con scroll interno si hace falta, y no reserva espacio en el layout. La variante modal (`<dialog>` o contenedor con `role="dialog"`) es **Fuera de v1 (opcional)**.
 
 Contenido mínimo:
 
@@ -367,7 +399,7 @@ Contenido mínimo:
 | Movimientos heredados | Si tu ficha toca a otra sin una pared entre ellas, puedes usar también sus movimientos y los de las fichas conectadas a ella; las reglas completas están en `docs/rules.md`. |
 | Paredes | Bloquean el paso; no pueden dejar a un jugador activo sin camino a su meta. Se alternan H/V. |
 | Camping | No se permite pasar el turno quedándose en la misma celda; el servidor rechaza `CAMPING_MUST_MOVE`. |
-| Temporizador | 30 s por turno; al expirar, el servidor mueve automáticamente si es posible. |
+| Temporizador | 30 s por turno; baja a 15 s si el jugador del turno no tiene paredes o ya no queda ninguna colocación posible. Al expirar, el servidor mueve automáticamente si es posible. |
 | Desconexiones | El jugador pasa a fantasma: su ficha no bloquea, sus paredes permanecen, sus turnos se omiten y puede reconectar. |
 | Revancha | Al terminar, la sala puede volver al lobby para una nueva partida. |
 
@@ -392,9 +424,9 @@ Valores iniciales de la pantalla `create`:
 |---|---:|---|---|---|
 | `size` | **9** | 8–16, entero | `<select>` o stepper | Entero, dentro de rango. |
 | `maxPlayers` | **2** | 2–8, entero | Stepper `− / +` | No puede ser menor que los jugadores actuales en lobby. |
-| `wallsPerPlayer` | **10** | 0–20, entero | `<input type="range">` + número | Entero, dentro de rango. |
+| `wallsPerPlayer` | **10** | 1–20, entero | `<input type="range">` + número | Entero, dentro de rango; mínimo 1. |
 | `spawnMode` | **`random`** | `random`, `central`, `perimeter` | `<select>` | Valor exacto. |
-| `turnSeconds` | 30 | fijo | Solo lectura | No editable. |
+| `turnSeconds` | 30 | fijo (base) | Solo lectura | No editable; el límite efectivo puede bajar a 15 s durante la partida. |
 | Nombre de sala | vacío | 0–24 caracteres | `<input type="text">` | **Fuera de v1**: no está en el HTML ni en el protocolo; solo etiqueta local. |
 
 > **Compatibilidad con el servidor:** el default de `client.createRoom` en `docs/network.md` es `size:12`, `maxPlayers:4`, `wallsPerPlayer:10`, `spawnMode:"random"`. Este contrato de UI exige que el formulario inicial muestre 9 / 2 / 10 / random y que el cliente envíe explícitamente esos valores al crear la sala. `client.resetConfig` restablece en el servidor 12 / 4 / 10 / random (o el número actual de jugadores si hay más de 4). La UI debe reflejar el `server.roomUpdate` efectivo, no inventar valores locales.
@@ -407,7 +439,9 @@ Validación:
 - Los valores se envían como enteros/strings exactos, nunca como números en texto.
 - La configuración de una sala existente solo se puede editar en `lobby` y solo por el host; el formulario previo de `create` es estado local.
 - Mientras la sala está `playing`/`finished`, los controles se muestran deshabilitados con el texto “La configuración está bloqueada durante la partida”.
-- El resumen visible bajo el formulario se actualiza al cambiar: “Tablero 9 × 9 · 2 jugadores · 10 paredes · Spawn aleatorio”.
+- Los selectores Tablero, Jugadores y Aparición comparten una misma fila en escritorio; en móvil se apilan.
+- Sin resumen de configuración bajo el formulario.
+- Las acciones inferiores se alinean a la derecha y solo contienen “Volver” y “Crear sala”.
 
 Aplicación de cambios:
 
@@ -418,7 +452,7 @@ Aplicación de cambios:
 
 ### 4.2 Restablecer
 
-- Botón “Restablecer” visible solo para el host y solo en `lobby`.
+- Botón “Restablecer” en la cabecera del formulario `create`; en `lobby`, visible solo para el host.
 - En `create` (antes de crear), restablece localmente a 9 / 2 / 10 / random.
 - En `lobby` host, emite `client.resetConfig`.
 - La UI aplica el `server.roomUpdate` resultante. En v1 el servidor fija 12 / 4 / 10 / random (o el número actual de jugadores si hay más de 4).
@@ -460,7 +494,7 @@ Aplicación de cambios:
 </section>
 ```
 
-- Orden fijo: `colorIndex` ascendente (0..19). Los fantasmas permanecen en su posición, atenuados y con patrón.
+- Orden fijo: `colorIndex` ascendente (0..7). Los fantasmas permanecen en su posición, atenuados y con patrón.
 - Cada fila muestra avatar con inicial, nombre, color de jugador, badges “Host”, “Tú”, “Conectado”/“Fantasma”/“Desconectado”.
 - El color se aplica desde un mapa `colorIndex → token`; nunca como cadena libre del servidor.
 - `server.roomUpdate` y `server.roomJoined` actualizan la lista completa; no reconstruir filas idénticas.
@@ -585,13 +619,14 @@ Normalización:
 
 - Sin red: no se abre WebSocket ni se envían mensajes `client.*`.
 - Valores iniciales: tamaño 9, jugadores 2, paredes 10, spawn `random`.
-- Botón “Restablecer” vuelve a esos valores en local, sin llamar a `client.resetConfig`.
+- Botón “Restablecer” en la cabecera, junto al título; vuelve a esos valores en local, sin llamar a `client.resetConfig`.
+- Los selectores Tablero, Jugadores y Aparición comparten una misma fila en escritorio; en móvil se apilan.
 - Selector **exacto** de número de jugadores locales: 2–8. No es un máximo; se crean exactamente esos jugadores.
-- Tamaño 8–16; paredes 0–20; spawn `random` / `central` / `perimeter`.
+- Tamaño 8–16; paredes 1–20; spawn `random` / `central` / `perimeter`.
 - Nombres automáticos editables: “Jugador 1”, “Jugador 2”, …; máximo 16 caracteres; sin duplicados normalizados.
-- Colores automáticos por `colorIndex` 0..n-1; editables mediante 20 muestras circulares del color real (botones radio), con el nombre del color como tooltip y etiqueta accesible, sin repetir color entre jugadores. Al elegir un color ya usado se intercambian los colores de ambos jugadores.
+- Colores automáticos por `colorIndex` 0..n-1; editables mediante 8 muestras circulares del color real (botones radio), con el nombre del color como tooltip y etiqueta accesible, sin repetir color entre jugadores. Al elegir un color ya usado se intercambian los colores de ambos jugadores.
 - Avatar con inicial y color. Si se cambia el nombre, actualizar la inicial.
-- Resumen “Tablero 9 × 9 · 2 jugadores · 10 paredes · Spawn aleatorio”.
+- Sin resumen de configuración bajo el formulario.
 - El botón “Empezar” valida nombres, colores y configuración; luego llama a `src/core` para crear la partida local.
 
 ### 6.2 Flujo pass-and-play
@@ -616,10 +651,10 @@ Reglas de flujo:
 - No duplicar reglas en la UI: para movimientos y paredes legales se usan las funciones del core.
 - La UI mantiene un snapshot local equivalente al público; el renderizador es el **mismo** componente que en online.
 - No hay `server.tick`, `server.gameState` ni reconexión.
-- Temporizador local de 30 segundos:
+- Temporizador local de 30 segundos (o 15 s si el jugador del turno no tiene paredes o no queda ninguna colocación posible):
   - Se reinicia al comenzar cada turno y no se pausa.
   - Al agotarse ejecuta `engine.autoMove(turnPlayerId)`; no expulsa a nadie.
-- Al terminar, el panel de resultado permanece en `game` con ganador, motivo “meta” y resumen de paredes; “Revancha” reinicia la misma configuración y “Salir al menú” vuelve a `home`.
+- Al terminar, el panel de resultado permanece en `game` con ganador, motivo “meta”, clasificación por movimientos restantes hasta la meta y resumen de paredes; “Revancha” reinicia la misma configuración y “Salir al menú” vuelve a `home`.
 - Los toasts locales usan el mismo componente, sin `aria-live` agresivo.
 - La pantalla debe ser operable solo con teclado y con lector de pantalla.
 
@@ -777,7 +812,7 @@ Botón “Salir de la partida”:
 - **Ficha:** disco del color del jugador, sin texto ni sombra, tamaño ~70 % de la celda.
 - **Spawn:** no se muestra ninguna marca visible durante la partida.
 - **Fantasma:** opacidad 0.45, patrón diagonal, borde discontinuo, filtro de saturación reducido y badge “Fantasma” en el panel. La celda sigue siendo transitable; el `aria-label` indica “fantasma, celda transitable”.
-- **Turno activo:** anillo de foco blanco y azul en la ficha activa y en la meta propia; no animar la ficha en cada tick.
+- **Turno activo:** anillo blanco con borde del color del jugador en turno en la ficha activa; la meta propia resalta con el color de su dueño; no animar la ficha en cada tick.
 - No usar el color como único identificador: nombre en panel, avatares con inicial y patrones opcionales.
 
 #### 7.4.4 CSS Grid del tablero
@@ -859,7 +894,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
   - No hay reconexión, overlay bloqueante ni acción pendiente.
 - La lista de destinos se obtiene de `src/core` a partir del último snapshot autoritativo. La UI no calcula adyacencia, herencia de movimientos ni bloqueos.
 - Representación:
-  - Punto centrado de 28–32 % del tamaño de la celda, color del jugador.
+  - Punto centrado de 28–32 % del tamaño de la celda, color del jugador en turno.
   - Hover: halo/anillo; foco: anillo de foco visible; click: envía `client.move`.
   - `board.js` marca la celda apuntada con `.is-hovered`; el cursor sobre una celda gana siempre sobre la pared y oculta pista, preview y ancla, para que solo se vea la acción que se ejecutará.
   - La celda destino recibe `data-legal="true"` y `aria-label` “Movimiento legal a D4”.
@@ -884,7 +919,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 - Cada ancla es una intersección entre celdas; puede alojar una pared H, V o ambas cruzadas.
 - Se renderiza un botón de ancla por intersección para teclado; las anclas legales reciben `data-legal="true"` y un único `tabIndex` móvil (roving).
 - El ratón **no necesita modo ni atajo**:
-  - Todas las paredes legales (H y V) se muestran como pistas visuales sobre los canales, con `pointer-events: none` para que no tapen las celdas.
+  - Todas las paredes legales (H y V) se muestran como pistas visuales sobre los canales, en el color del jugador en turno y con `pointer-events: none` para que no tapen las celdas.
   - Si el cursor está sobre una celda, gana la celda: se ocultan pista, preview y ancla, y el click mueve la ficha si el destino es legal; en esa zona nunca se coloca una pared.
   - Solo al estar en un canal (fuera de las celdas) se resalta la pista legal más cercana y se muestra el preview con el color del jugador.
   - Un click en el canal dentro del radio de esa pista coloca la pared inmediatamente.
@@ -915,7 +950,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 - **Accesibilidad:** `aria-label` “Pared horizontal entre C4 y C5” / “Pared vertical entre D4 y E4”; las paredes colocadas son contenido estático, no botones.
 - **Responsive:** en pantallas estrechas se reduce el tamaño máximo de celda, pero el canal de pared se mantiene visible y las pistas siguen siendo alcanzables con el dedo; no se usa selector de confirmación.
 
-### 7.7 Temporizador de 30 s
+### 7.7 Temporizador dinámico (30 s / 15 s)
 
 - El servidor es la autoridad. La UI solo muestra `remainingSeconds` de `server.gameState`/`server.tick`.
 - Sincronización:
@@ -925,17 +960,17 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
   - Al volver de una pestaña oculta, descartar la estimación local y esperar el siguiente tick/estado.
 - Visual:
   - Aro o barra en la tarjeta activa + número entero de segundos.
-  - Barra en el footer propio con `transform: scaleX(remaining / 30)` y `transform-origin: left`.
+  - Barra en el footer propio con `transform: scaleX(remaining / duration)` y `transform-origin: left`, donde `duration` es `turnSeconds` (30 o 15).
   - Últimos 5 s: color `--color-danger`, texto “Quedan `<n>` segundos”; sin pulsos si `prefers-reduced-motion`.
 - Accesibilidad:
-  - Contenedor con `role="timer"` y texto actualizado; o `role="progressbar"` con `aria-valuemin="0"`, `aria-valuemax="30"`, `aria-valuenow` y `aria-valuetext`.
+  - Contenedor con `role="timer"` y texto actualizado; o `role="progressbar"` con `aria-valuemin="0"`, `aria-valuemax` igual a `turnSeconds` (30 o 15), `aria-valuenow` y `aria-valuetext`.
   - Anunciar solo a 10 s, 5 s y 0 s mediante `aria-live="polite"`; no cada segundo.
   - El número no debe depender solo del color.
 - Si llega a 0 localmente:
   - No enviar ninguna acción ni declarar timeout.
   - Mostrar “Esperando al servidor…”, deshabilitar acciones y esperar `server.gameState`/`server.tick`.
 - El temporizador no se reinicia por acciones locales no confirmadas; solo cambia con el estado del servidor.
-- `turnSeconds` es fijo en 30; no mostrar controles para cambiarlo.
+- El límite base es 30 s; baja a 15 s cuando el jugador del turno no tiene paredes o no queda ninguna colocación válida en el tablero. No mostrar controles para cambiarlo.
 
 ### 7.8 Toasts
 
@@ -982,7 +1017,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 | Yo fantasma por `leaveGame` | Overlay “Estás fuera de la partida” / “Modo espectador”. | Observar; no acciones; esperar fin o reconexión permitida. |
 | Yo fantasma por AFK/desconexión | Igual que el anterior + motivo. | Si el socket se cerró, intentar reconectar; si `leaveGame`, no reconectar automáticamente. |
 | Turno de otro | Footer “Turno de `<nombre>`”; sin puntos legales. | Deshabilitar movimiento/pared; timer activo en su tarjeta. |
-| Fin de partida | El lateral de `game` pasa a resultado y el tablero se bloquea. | Cancelar animaciones y timers locales. |
+| Fin de partida | «Partida finalizada» centrado y semitransparente sobre el tablero; el lateral de `game` pasa a resultado y el tablero se bloquea. | Cancelar animaciones y timers locales. |
 
 Reconexión:
 
@@ -1000,7 +1035,7 @@ Reconexión:
 
 ### 8.1 Contenido
 
-Al recibir `server.gameOver` o al terminar una partida local, `app.screen` sigue siendo `game`. Se oculta `#game-live-panel` y `#game-over-panel` pasa a ocupar `#game-aside`. El tablero conserva el último snapshot, queda sin celdas enfocables ni preview y rechaza clics, movimientos con teclado y colocación de paredes; `canAct` y `pending` se fuerzan a `false`. El código de sala sigue visible y se puede copiar.
+Al recibir `server.gameOver` o al terminar una partida local, `app.screen` sigue siendo `game`. Se oculta `#game-live-panel` y `#game-over-panel` pasa a ocupar `#game-aside`. `#game-message` muestra «Partida finalizada» centrado sobre el tablero, con tipografía grande y semitransparente, sin interceptar punteros. El tablero conserva el último snapshot, queda sin celdas enfocables ni preview y rechaza clics, movimientos con teclado y colocación de paredes; `canAct` y `pending` se fuerzan a `false`. El código de sala sigue visible y se puede copiar.
 
 - **Ganador:** avatar con color del jugador, inicial y nombre en `.winner-card`.
 - **Motivo:**
@@ -1009,7 +1044,7 @@ Al recibir `server.gameOver` o al terminar una partida local, `app.screen` sigue
   - “Partida abandonada” si el servidor cierra por ausencia total.
   - Mostrar el texto del servidor si no encaja en estos casos, sin interpretar reglas en la UI.
   - Se añade el número total de turnos (`turnNumber`).
-- **Resumen:** tabla semántica con avatar/nombre de cada jugador (badge “Tú” en la fila propia) y paredes restantes; la fila ganadora se marca con texto/negrita además de color.
+- **Resumen:** tabla semántica con avatar/nombre de cada jugador (badge “Tú” en la fila propia), movimientos restantes hasta la meta (`distanceToGoal`, sin contar fichas ni saltos) y paredes restantes. Las filas se ordenan de menor a mayor distancia para mostrar quién estaba más cerca; la fila ganadora se marca con texto/negrita además de color.
 - **Acciones:**
   - **Revancha** (primario): envía `client.rematch`; al pulsar, deshabilitar y mostrar “Esperando revancha…”.
   - **Salir al menú** (secundario): en online envía `client.leaveRoom` y va a `home`; en local limpia la partida y también va a `home`.
@@ -1018,6 +1053,7 @@ Al recibir `server.gameOver` o al terminar una partida local, `app.screen` sigue
 - **Reconexión:** `server.gameState` con `status: 'finished'` reconstruye el panel desde el snapshot sin limpiar `app.gameOver`; `server.welcome` con `resumed:true` rehidrata `game`, también cuando el estado es `finished`.
 - **Local:** “Revancha” reinicia la misma configuración; no hay `client.rematch` ni sala.
 - **Tablet/móvil:** el drawer del lateral se abre automáticamente, `#players-panel-title` y `#players-drawer-toggle` muestran “Resultado”, y `#close-aside` permite cerrarlo.
+- **Clasificación con scroll:** `#game-aside.is-finished` mantiene `overflow: hidden`; `.summary-table-wrap` ocupa el espacio restante y tiene scroll vertical interno con cabecera fija, sin scroll horizontal. La tabla usa `table-layout: fixed` y columnas proporcionadas. El panel lateral se ensancha a `--panel-width: 360px` (drawer móvil hasta 400px). En alturas reducidas se compactan espacios y tipografía, y se oculta el estado de conexión por debajo de 560 px.
 
 ### 8.2 Accesibilidad y foco
 
@@ -1096,38 +1132,26 @@ Reglas:
 
 ### 10.1 Paleta de jugadores
 
-Esta es la paleta canónica y única: `PLAYER_COLORS` y `PLAYER_COLOR_NAMES` en `public/js/state.js`, expuesta en CSS como `--color-player-0` a `--color-player-19` y aplicada por `colorVar(colorIndex)`; `colorHex(colorIndex)` devuelve el HEX. El selector local muestra cada color como una muestra circular con `--swatch-color: colorVar(colorIndex)` y usa el nombre solo como tooltip y etiqueta accesible. No se acepta un color arbitrario del servidor ni HEX alternativos. Todos los colores llevan texto blanco con contraste ≥ 4.5:1.
+Esta es la paleta canónica y única: `PLAYER_COLORS` y `PLAYER_COLOR_NAMES` en `public/js/state.js`, expuesta en CSS como `--color-player-0` a `--color-player-7` y aplicada por `colorVar(colorIndex)`; `colorHex(colorIndex)` devuelve el HEX. El selector local muestra cada color como una muestra circular con `--swatch-color: colorVar(colorIndex)` y usa el nombre solo como tooltip y etiqueta accesible. No se acepta un color arbitrario del servidor ni HEX alternativos. Los colores están definidos por el CSS y son distinguibles entre sí (distancia Lab ≥ 20 en el test de paleta); la UI usa texto blanco/contraste alto en avatares y badges según el componente.
 
 | Índice | Variable CSS | Nombre | HEX | Texto | Contraste con blanco | Uso |
 |---|---:|---|---|---|---:|---|
-| 0 | `--color-player-0` | Rojo | `#B91C1C` | `#FFFFFF` | 6.5:1 | Ficha, avatar, meta, borde de turno. |
-| 1 | `--color-player-1` | Azul | `#1D4ED8` | `#FFFFFF` | 6.7:1 | Ficha, avatar, meta, borde de turno. |
-| 2 | `--color-player-2` | Verde | `#166534` | `#FFFFFF` | 7.1:1 | Ficha, avatar, meta, borde de turno. |
-| 3 | `--color-player-3` | Ámbar | `#A16207` | `#FFFFFF` | 4.9:1 | Ficha, avatar, meta, borde de turno. |
-| 4 | `--color-player-4` | Violeta | `#6D28D9` | `#FFFFFF` | 7.1:1 | Ficha, avatar, meta, borde de turno. |
-| 5 | `--color-player-5` | Naranja | `#C2410C` | `#FFFFFF` | 5.2:1 | Ficha, avatar, meta, borde de turno. |
-| 6 | `--color-player-6` | Teal | `#0F766E` | `#FFFFFF` | 5.5:1 | Ficha, avatar, meta, borde de turno. |
-| 7 | `--color-player-7` | Rosa | `#9D174D` | `#FFFFFF` | 7.9:1 | Ficha, avatar, meta, borde de turno. |
-| 8 | `--color-player-8` | Indigo | `#4338CA` | `#FFFFFF` | 7.9:1 | Ficha, avatar, meta, borde de turno. |
-| 9 | `--color-player-9` | Fucsia | `#A21CAF` | `#FFFFFF` | 6.3:1 | Ficha, avatar, meta, borde de turno. |
-| 10 | `--color-player-10` | Cian | `#0E7490` | `#FFFFFF` | 5.4:1 | Ficha, avatar, meta, borde de turno. |
-| 11 | `--color-player-11` | Lima | `#4D7C0F` | `#FFFFFF` | 5.0:1 | Ficha, avatar, meta, borde de turno. |
-| 12 | `--color-player-12` | Mostaza | `#854D0E` | `#FFFFFF` | 6.9:1 | Ficha, avatar, meta, borde de turno. |
-| 13 | `--color-player-13` | Esmeralda | `#047857` | `#FFFFFF` | 5.5:1 | Ficha, avatar, meta, borde de turno. |
-| 14 | `--color-player-14` | Celeste | `#0369A1` | `#FFFFFF` | 5.9:1 | Ficha, avatar, meta, borde de turno. |
-| 15 | `--color-player-15` | Púrpura | `#7E22CE` | `#FFFFFF` | 7.0:1 | Ficha, avatar, meta, borde de turno. |
-| 16 | `--color-player-16` | Marrón | `#78350F` | `#FFFFFF` | 9.1:1 | Ficha, avatar, meta, borde de turno. |
-| 17 | `--color-player-17` | Pizarra | `#334155` | `#FFFFFF` | 10.4:1 | Ficha, avatar, meta, borde de turno. |
-| 18 | `--color-player-18` | Granate | `#831843` | `#FFFFFF` | 9.7:1 | Ficha, avatar, meta, borde de turno. |
-| 19 | `--color-player-19` | Oliva | `#3F6212` | `#FFFFFF` | 7.1:1 | Ficha, avatar, meta, borde de turno. |
+| 0 | `--color-player-0` | Rojo | `#990303` | `#FFFFFF` | 9.1:1 | Ficha, avatar, meta, borde de turno. |
+| 1 | `--color-player-1` | Azul claro | `#3B9FD4` | `#FFFFFF` | 3.0:1 | Ficha, avatar, meta, borde de turno. |
+| 2 | `--color-player-2` | Azul oscuro | `#1E3A8A` | `#FFFFFF` | 10.4:1 | Ficha, avatar, meta, borde de turno. |
+| 3 | `--color-player-3` | Rosa | `#D93579` | `#FFFFFF` | 4.4:1 | Ficha, avatar, meta, borde de turno. |
+| 4 | `--color-player-4` | Naranja | `#EA7617` | `#FFFFFF` | 3.0:1 | Ficha, avatar, meta, borde de turno. |
+| 5 | `--color-player-5` | Amarillo | `#C9D128` | `#FFFFFF` | 1.7:1 | Ficha, avatar, meta, borde de turno. |
+| 6 | `--color-player-6` | Verde claro | `#30DD70` | `#FFFFFF` | 1.8:1 | Ficha, avatar, meta, borde de turno. |
+| 7 | `--color-player-7` | Verde oscuro | `#064E3B` | `#FFFFFF` | 9.7:1 | Ficha, avatar, meta, borde de turno. |
 
 
 Notas:
 
-- El contraste indicado es con texto blanco calculado con luminancia relativa WCAG.
+- El contraste indicado es con texto blanco calculado con luminancia relativa WCAG; la paleta CSS es la fuente canónica y algunos tonos claros requieren refuerzo de borde/icono/patrón, no depender solo del color.
 - No usar estos colores como fondo de texto largo; son para fichas, avatares, metas, bordes y acentos pequeños.
 - Para daltonismo, activar “Patrones de color”: añadir textura/patrón distinto por jugador y mantener siempre la inicial y el nombre.
-- El texto sobre el color del jugador usa blanco y peso 700; no usar texto negro sobre estos colores.
+- En avatares/fichas la UI usa texto blanco y borde/sombra para legibilidad; si se cambia un componente, verificar contraste real.
 
 ### 10.2 Colores de UI
 
@@ -1152,7 +1176,7 @@ Notas:
 | `--color-success` | `#15803D` | Éxito. | Blanco 4.8:1. |
 | `--color-info` | `#1D4ED8` | Información. | Blanco 6.7:1. |
 | `--color-overlay` | `rgba(15, 23, 42, 0.65)` | Fondo de modal/overlay. | Texto blanco encima. |
-| `--color-legal` | `var(--player-color, #0F766E)` | Punto de movimiento legal. | Usar color del jugador. |
+| `--color-legal` | `var(--turn-color, #0F766E)` | Puntos de movimiento legal y pistas de pared. | `--turn-color` se fija en `.board` con el color del jugador en turno. |
 
 ### 10.3 Tipografía
 
@@ -1223,7 +1247,7 @@ Notas:
 
 | Token | Valor | Uso |
 |---|---:|---|
-| `--panel-width` | 320 px | Aside desktop. |
+| `--panel-width` | 360 px | Aside desktop. |
 | `--control-min` | 44 px | Altura mínima de controles. |
 | `--touch-min` | 44 px | Objetivo táctil mínimo. |
 | `--board-gap` | 2 px | Gap visual entre celdas. |
@@ -1244,7 +1268,7 @@ Dimensiones de referencia desktop:
 
 ```css
 :root {
-  --panel-width: 320px;
+  --panel-width: 360px;
   --site-header-height: 64px;
   --wall-thickness: clamp(6px, 1vmin, 10px);
   --board-available: min(
@@ -1356,7 +1380,7 @@ Notas de implementación:
 | `--transition-fast` | `120ms ease-out` | Movimiento. |
 | `--transition-base` | `180ms ease-out` | Movimiento. |
 | `--transition-slow` | `240ms ease-in-out` | Movimiento. |
-| `--panel-width` | `320px` | Layout. |
+| `--panel-width` | `360px` | Layout. |
 | `--control-min` | `44px` | Tamaño. |
 | `--touch-min` | `44px` | Tamaño. |
 | `--board-gap` | `2px` | Tablero. |
@@ -1646,7 +1670,7 @@ Reglas:
 - Truncar visualmente con CSS (`text-overflow: ellipsis`) y mantener el texto completo en un `title`/tooltip accesible, no con HTML.
 - Los `aria-label` también se construyen con texto plano, no con `innerHTML`.
 - No interpolar datos del servidor en `style`; aplicar color solo desde el mapa `colorIndex → var(--color-player-N)`.
-- Validar `colorIndex` como entero 0..19; si es inválido, usar un color neutro y registrar el error de protocolo, sin inyectar el valor.
+- Validar `colorIndex` como entero 0..7; si es inválido, usar un color neutro y registrar el error de protocolo, sin inyectar el valor.
 
 ### 14.2 Validación de entradas y URLs
 
@@ -1702,7 +1726,7 @@ Notas:
 - La pantalla de partida cabe sin scroll vertical en 1366 × 768 con header, footer y aside; el aside tiene scroll propio.
 - El tablero mantiene celdas cuadradas, gap uniforme, metas legibles y fichas centradas en 8 × 8, 12 × 12 y 16 × 16.
 - Ningún texto o control se solapa; los nombres largos se truncan sin romper filas.
-- Los 20 colores de jugador disponibles son distinguibles y su texto blanco cumple contraste.
+- Los 8 colores de jugador disponibles son distinguibles entre sí y su texto blanco cumple contraste.
 - El estado de turno, fantasma y conexión se entiende sin depender solo del color.
 - Los estados hover, focus, active, disabled, pending y error son visualmente distintos.
 - En móvil, el tablero, el footer y el cajón de jugadores son usables con una mano y sin zoom accidental.
@@ -1711,12 +1735,12 @@ Notas:
 
 ### 15.2 Checklist QA
 
-- [ ] Home: dos columnas en ≥1200 px y apilado en móvil; sin desbordamientos.
+- [ ] Home: dos columnas en ≥768 px y una columna en móvil; sin scroll en 1366 × 768 ni desbordamientos.
 - [ ] Home: alias vacío, de 1 carácter, de 17 caracteres o con caracteres prohibidos deshabilita las 4 acciones y muestra error inline.
 - [ ] Home: alias de 2–16 caracteres con acentos se persiste y se muestra con `textContent`; emoji, 1 carácter y 17 caracteres se rechazan.
 - [ ] Home: “Cómo jugar” cierra con Escape, clic fuera y botón; el foco se restaura.
 - [ ] Crear: defaults 9 / 2 / 10 / random visibles y enviados al crear la sala.
-- [ ] Crear: límites 8–16, 2–8, 0–20; no se puede bajar `maxPlayers` por debajo de los jugadores actuales.
+- [ ] Crear: límites 8–16, 2–8, 1–20; no se puede bajar `maxPlayers` por debajo de los jugadores actuales.
 - [ ] Lobby host: cambios de configuración se envían con debounce y se reflejan tras `roomUpdate`.
 - [ ] Lobby host: “Restablecer” emite `client.resetConfig` y muestra el snapshot efectivo del servidor.
 - [ ] Lobby: código de 6 caracteres sin ambiguos; copiar muestra “Copiado” y funciona el fallback.
@@ -1743,7 +1767,7 @@ Notas:
 - [ ] AFK: primera acción inválida muestra advertencia; la segunda convierte en fantasma.
 - [ ] Camping: intento de quedarse en la misma celda recibe `CAMPING_MUST_MOVE` y toast explicativo.
 - [ ] Timeout: el servidor mueve automáticamente; la UI no declara el timeout por su cuenta.
-- [ ] Fin de partida: tablero bloqueado, resultado en el lateral con ganador, motivo, paredes restantes, revancha y salida al menú.
+- [ ] Fin de partida: tablero bloqueado, resultado en el lateral con ganador, motivo, clasificación por movimientos restantes, paredes restantes, revancha y salida al menú.
 - [ ] Rematch: espera visible, `rematchLobby` vuelve al lobby y el host actualizado se refleja.
 - [ ] Host sale durante el resultado: se actualiza el host y no se rompe el panel.
 - [ ] Modales: foco atrapado, Escape, clic fuera, retorno de foco y fondo `inert`.

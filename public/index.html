@@ -40,10 +40,11 @@
   <main id="main-content" class="app-main">
     <section class="screen screen--home" data-screen="home" aria-labelledby="home-title">
       <div class="home">
-        <section class="home__intro">
-          <p class="eyebrow">Juego de estrategia para 2–8</p>
-          <h1 id="home-title" class="home__title">Bloquea, comparte movimientos y alcanza tu meta.</h1>
-          <p class="home__lead">Mueve tu ficha, levanta paredes y llega antes que nadie al lado que te ha tocado.</p>
+        <div class="home__panel">
+          <div class="home__intro">
+            <h1 id="home-title" class="home__title">Traza tu ruta.<span>Ciérrale el paso.</span></h1>
+            <p class="home__lead">Mueve, bloquea y llega a tu meta antes que nadie.</p>
+          </div>
 
           <form id="alias-form" class="field alias-form" novalidate>
             <label class="field__label" for="alias">Tu alias</label>
@@ -55,10 +56,21 @@
               inputmode="text"
               autocomplete="nickname"
               maxlength="16"
-              aria-describedby="alias-help alias-error"
+              placeholder="Escribe tu alias"
+              aria-describedby="alias-error"
               required>
-            <p id="alias-help" class="field__help">2–16 caracteres. Letras, números, espacio, guion y guion bajo.</p>
             <p id="alias-error" class="field__error" role="alert" hidden></p>
+
+            <div class="color-preferences">
+              <div class="color-preferences__field">
+                <span id="favorite-color-label" class="field__label">Color favorito</span>
+                <div id="favorite-color" class="color-picker" role="radiogroup" aria-labelledby="favorite-color-label"></div>
+              </div>
+              <div class="color-preferences__field">
+                <span id="alt-color-label" class="field__label">Color alternativo</span>
+                <div id="alt-color" class="color-picker" role="radiogroup" aria-labelledby="alt-color-label"></div>
+              </div>
+            </div>
           </form>
 
           <div class="home__actions" role="group" aria-label="Acciones principales">
@@ -76,94 +88,113 @@
             </button>
             <button class="button button--ghost" type="button" data-home-action="local" disabled>
               <span class="button__icon" aria-hidden="true">◍</span>
-              <span>Jugar en un mismo dispositivo</span>
+              <span>Partida local</span>
             </button>
           </div>
-          <p id="home-connection-hint" class="field__help" role="status"></p>
-        </section>
 
-        <aside class="home__howto" aria-labelledby="howto-title">
-          <button id="howto-toggle" class="disclosure" type="button" aria-expanded="false" aria-controls="howto-panel">
-            <span id="howto-title">Cómo jugar</span>
-            <span class="disclosure__chevron" aria-hidden="true">⌄</span>
-          </button>
-          <div id="howto-panel" class="howto" hidden>
-            <section class="howto__section">
-              <h2>Objetivo</h2>
-              <p>Alcanza tu celda meta en el lado que te ha tocado antes que los demás jugadores.</p>
-            </section>
-            <section class="howto__section">
-              <h2>Turno</h2>
-              <p>En cada turno eliges una sola acción: mover tu ficha o colocar una pared.</p>
-            </section>
-            <section class="howto__section">
-              <h2>Movimiento compartido</h2>
-              <p>Muévete en ortogonal a una celda libre. Si tu ficha toca a otra sin una pared entre ellas, puedes usar también sus movimientos y los de las fichas conectadas a ella.</p>
-            </section>
-            <section class="howto__section">
-              <h2>Paredes</h2>
-              <p>Bloquean el paso y no pueden dejar a un jugador activo sin camino a su meta. Puedes alternar orientación horizontal y vertical.</p>
-            </section>
-            <section class="howto__section">
-              <h2>Camping y tiempo</h2>
-              <p>No puedes quedarte quieto si estás sobre la meta de otro jugador. Cada turno dura 30 segundos y el servidor mueve por ti si se agota.</p>
-            </section>
-            <section class="howto__section">
-              <h2>Desconexiones</h2>
-              <p>Si te desconectas pasas a fantasma: tu celda deja de bloquear, tus paredes permanecen y puedes reconectar.</p>
-            </section>
-            <section class="howto__section">
-              <h2>Teclado</h2>
-              <p>Flechas para mover el foco, Enter o Espacio para actuar. Con el modo pared activo, R rota y Escape cancela.</p>
-            </section>
+          <div class="home__help">
+            <button id="howto-toggle" class="disclosure home__howto-toggle" type="button" aria-expanded="false" aria-controls="howto-panel">
+              <span id="howto-title">Cómo jugar</span>
+              <span class="disclosure__chevron" aria-hidden="true">⌄</span>
+            </button>
+            <div id="howto-panel" class="howto home__howto" hidden>
+              <section class="howto__section">
+                <h2>Objetivo</h2>
+                <p>Llega a la casilla de tu color antes que ningún otro jugador.</p>
+              </section>
+              <section class="howto__section">
+                <h2>Turno</h2>
+                <p>En cada turno eliges una sola acción: mover tu ficha o colocar una pared.</p>
+              </section>
+              <section class="howto__section">
+                <h2>Movimiento compartido</h2>
+                <p>¡Aprovecha los saltos! Si estás al lado de otro jugador, tendrás mayor capacidad de movimiento.</p>
+              </section>
+              <section class="howto__section">
+                <h2>Paredes</h2>
+                <p>Úsalas para ralentizar a tus rivales, pero siempre tendrás que dejar un camino posible. Piensa bien antes de usarlas porque no podrás cambiarlas de sitio.</p>
+              </section>
+              <section class="howto__section">
+                <h2>Camping y tiempo</h2>
+                <p>Si pasas por la casilla objetivo de otro jugador, tu siguiente turno estarás obligado a moverte.</p>
+              </section>
+              <section class="howto__section">
+                <h2>Desconexiones</h2>
+                <p>Tendrás 30 segundos para elegir tu jugada, si no, se realizará un movimiento aleatorio. Además, si te desconectas pasarás a fantasma: tu celda deja de bloquear, tus paredes permanecen y puedes reconectar.</p>
+              </section>
+              <section class="howto__section">
+                <h2>Teclado</h2>
+                <p>Flechas para mover el foco, Enter o Espacio para actuar. Con el modo pared activo, R rota y Escape cancela.</p>
+              </section>
+            </div>
+            <p id="home-connection-hint" class="field__help" role="status"></p>
           </div>
-        </aside>
+        </div>
+
+        <div class="home__visual" aria-hidden="true">
+          <div class="home-board">
+            <div class="home-board__surface">
+              <span class="home-board__goal home-board__goal--top"></span>
+              <span class="home-board__goal home-board__goal--bottom"></span>
+              <span class="home-board__goal home-board__goal--left"></span>
+              <span class="home-board__goal home-board__goal--right"></span>
+              <span class="home-board__wall home-board__wall--h" style="--x: 1; --y: 2;"></span>
+              <span class="home-board__wall home-board__wall--v" style="--x: 3; --y: 1;"></span>
+              <span class="home-board__wall home-board__wall--h" style="--x: 5; --y: 1;"></span>
+              <span class="home-board__wall home-board__wall--v" style="--x: 6; --y: 2;"></span>
+              <span class="home-board__wall home-board__wall--v" style="--x: 1; --y: 4;"></span>
+              <span class="home-board__wall home-board__wall--h" style="--x: 2; --y: 3;"></span>
+              <span class="home-board__wall home-board__wall--v" style="--x: 4; --y: 4;"></span>
+              <span class="home-board__wall home-board__wall--h" style="--x: 1; --y: 5;"></span>
+              <span class="home-board__wall home-board__wall--h" style="--x: 4; --y: 6;"></span>
+              <span class="home-board__token home-board__token--0" style="--x: 1; --y: 7;"></span>
+              <span class="home-board__token home-board__token--1" style="--x: 7; --y: 1;"></span>
+              <span class="home-board__token home-board__token--2" style="--x: 3; --y: 2;"></span>
+              <span class="home-board__token home-board__token--3" style="--x: 5; --y: 6;"></span>
+            </div>
+          </div>
+        </div>
       </div>
     </section>
 
     <section class="screen screen--page" data-screen="create" aria-labelledby="create-title" hidden>
       <div class="page-panel">
-        <header class="page-heading">
-          <p class="eyebrow">Nueva sala</p>
-          <h1 id="create-title">Crear partida</h1>
-          <p>Configura la partida y comparte el código con tus amigos cuando la sala esté creada.</p>
+        <header class="page-heading page-heading--split">
+          <div class="page-heading__main">
+            <h1 id="create-title">Crear partida</h1>
+            <p>Configura la partida y comparte el código con tus amigos cuando la sala esté creada.</p>
+          </div>
+          <button id="create-reset" class="button button--secondary" type="button">Restablecer</button>
         </header>
 
         <form id="create-form" class="form-grid" novalidate>
           <div class="field">
-            <label class="field__label" for="create-size">Tamaño del tablero</label>
+            <label class="field__label" for="create-size">Tablero</label>
             <select id="create-size" class="field__input" name="size"></select>
-            <p class="field__help">Entre 8 × 8 y 16 × 16.</p>
           </div>
           <div class="field">
-            <label class="field__label" for="create-max-players">Jugadores máximos</label>
+            <label class="field__label" for="create-max-players">Jugadores</label>
             <select id="create-max-players" class="field__input" name="maxPlayers"></select>
           </div>
-          <div class="field field--wide">
-            <label class="field__label" for="create-walls">
-              Paredes por jugador
-              <output id="create-walls-value" class="field__value" for="create-walls">10</output>
-            </label>
-            <input id="create-walls" class="field__range" type="range" name="wallsPerPlayer" min="0" max="20" step="1" value="10">
-            <p class="field__help">De 0 a 20 paredes por jugador.</p>
-          </div>
           <div class="field">
-            <label class="field__label" for="create-spawn">Modo de aparición</label>
+            <label class="field__label" for="create-spawn">Aparición</label>
             <select id="create-spawn" class="field__input" name="spawnMode">
               <option value="random">Aleatorio</option>
               <option value="central">Central</option>
               <option value="perimeter">Perímetro</option>
             </select>
           </div>
-          <div class="field">
-            <span class="field__label">Temporizador</span>
-            <p class="field__readonly">30 segundos por turno</p>
+          <div class="field field--wide">
+            <div class="field__label">
+              <span id="create-walls-label">Paredes por jugador</span>
+              <output id="create-walls-value" class="field__value" for="create-walls">10</output>
+            </div>
+            <div id="create-walls-picker" class="wall-picker" role="group" aria-labelledby="create-walls-label"></div>
+            <input id="create-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
           </div>
-          <p id="create-summary" class="config-summary field--wide" aria-live="polite"></p>
           <p id="create-error" class="field__error field--wide" role="alert" hidden></p>
           <div class="form-actions field--wide">
             <button class="button button--ghost" type="button" data-nav="home">Volver</button>
-            <button id="create-reset" class="button button--secondary" type="button">Restablecer</button>
             <button id="create-submit" class="button button--primary" type="submit">Crear sala</button>
           </div>
         </form>
@@ -210,35 +241,38 @@
 
     <section class="screen screen--page" data-screen="local" aria-labelledby="local-title" hidden>
       <div class="page-panel">
-        <header class="page-heading">
-          <p class="eyebrow">Pass and play</p>
-          <h1 id="local-title">Jugar en un mismo dispositivo</h1>
-          <p>Configura los jugadores. El tablero pasa directamente al siguiente jugador tras cada acción.</p>
+        <header class="page-heading page-heading--split">
+          <div class="page-heading__main">
+            <h1 id="local-title">Jugar en un mismo dispositivo</h1>
+            <p>Configura los jugadores. El tablero pasa directamente al siguiente jugador tras cada acción.</p>
+          </div>
+          <button id="local-reset" class="button button--secondary" type="button">Restablecer</button>
         </header>
 
         <form id="local-form" class="form-grid" novalidate>
           <div class="field">
-            <label class="field__label" for="local-size">Tamaño del tablero</label>
+            <label class="field__label" for="local-size">Tablero</label>
             <select id="local-size" class="field__input" name="size"></select>
           </div>
           <div class="field">
-            <label class="field__label" for="local-player-count">Número de jugadores</label>
+            <label class="field__label" for="local-player-count">Jugadores</label>
             <select id="local-player-count" class="field__input" name="playerCount"></select>
           </div>
-          <div class="field field--wide">
-            <label class="field__label" for="local-walls">
-              Paredes por jugador
-              <output id="local-walls-value" class="field__value" for="local-walls">10</output>
-            </label>
-            <input id="local-walls" class="field__range" type="range" name="wallsPerPlayer" min="0" max="20" step="1" value="10">
-          </div>
           <div class="field">
-            <label class="field__label" for="local-spawn">Modo de aparición</label>
+            <label class="field__label" for="local-spawn">Aparición</label>
             <select id="local-spawn" class="field__input" name="spawnMode">
               <option value="random">Aleatorio</option>
               <option value="central">Central</option>
               <option value="perimeter">Perímetro</option>
             </select>
+          </div>
+          <div class="field field--wide">
+            <div class="field__label">
+              <span id="local-walls-label">Paredes por jugador</span>
+              <output id="local-walls-value" class="field__value" for="local-walls">10</output>
+            </div>
+            <div id="local-walls-picker" class="wall-picker" role="group" aria-labelledby="local-walls-label"></div>
+            <input id="local-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
           </div>
 
           <fieldset class="players-setup field--wide">
@@ -246,11 +280,9 @@
             <div id="local-players" class="players-setup__list"></div>
           </fieldset>
 
-          <p id="local-summary" class="config-summary field--wide" aria-live="polite"></p>
           <p id="local-error" class="field__error field--wide" role="alert" hidden></p>
           <div class="form-actions field--wide">
             <button class="button button--ghost" type="button" data-nav="home">Volver</button>
-            <button id="local-reset" class="button button--secondary" type="button">Restablecer</button>
             <button id="local-submit" class="button button--primary" type="submit">Empezar</button>
           </div>
         </form>
@@ -294,32 +326,29 @@
           <h2 id="lobby-config-title">Configuración</h2>
           <p id="lobby-config-note" class="field__help"></p>
           <form id="lobby-config-form" class="form-grid" novalidate>
-            <div class="field">
-              <label class="field__label" for="lobby-size">Tamaño del tablero</label>
+                        <div class="field">
+              <label class="field__label" for="lobby-size">Tablero</label>
               <select id="lobby-size" class="field__input" name="size"></select>
             </div>
             <div class="field">
-              <label class="field__label" for="lobby-max-players">Jugadores máximos</label>
+              <label class="field__label" for="lobby-max-players">Jugadores</label>
               <select id="lobby-max-players" class="field__input" name="maxPlayers"></select>
             </div>
-            <div class="field field--wide">
-              <label class="field__label" for="lobby-walls">
-                Paredes por jugador
-                <output id="lobby-walls-value" class="field__value" for="lobby-walls">10</output>
-              </label>
-              <input id="lobby-walls" class="field__range" type="range" name="wallsPerPlayer" min="0" max="20" step="1" value="10">
-            </div>
             <div class="field">
-              <label class="field__label" for="lobby-spawn">Modo de aparición</label>
+              <label class="field__label" for="lobby-spawn">Aparición</label>
               <select id="lobby-spawn" class="field__input" name="spawnMode">
                 <option value="random">Aleatorio</option>
                 <option value="central">Central</option>
                 <option value="perimeter">Perímetro</option>
               </select>
             </div>
-            <div class="field">
-              <span class="field__label">Temporizador</span>
-              <p class="field__readonly">30 segundos por turno</p>
+            <div class="field field--wide">
+              <div class="field__label">
+                <span id="lobby-walls-label">Paredes por jugador</span>
+                <output id="lobby-walls-value" class="field__value" for="lobby-walls">10</output>
+              </div>
+              <div id="lobby-walls-picker" class="wall-picker" role="group" aria-labelledby="lobby-walls-label"></div>
+              <input id="lobby-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
             </div>
             <p id="lobby-config-summary" class="config-summary field--wide"></p>
             <div class="form-actions field--wide">
@@ -339,6 +368,10 @@
           <div id="board-frame" class="board-frame"></div>
           <div id="game-message" class="game-message" role="status" hidden></div>
         </main>
+
+        <button id="pause-game" class="pause-fab" type="button" aria-label="Pausar partida" title="Pausar partida" aria-pressed="false" hidden>
+          <span class="pause-fab__icon" aria-hidden="true"></span>
+        </button>
 
         <div id="aside-backdrop" class="aside-backdrop" hidden></div>
         <aside id="game-aside" class="game-aside" aria-labelledby="players-panel-title">
@@ -370,7 +403,6 @@
           </div>
 
           <section id="game-over-panel" class="game-over-panel" aria-labelledby="gameover-title" hidden>
-            <p class="eyebrow">Resultado</p>
             <h2 id="gameover-title" tabindex="-1">Fin de la partida</h2>
             <div class="winner-card">
               <span id="gameover-avatar" class="avatar avatar--lg" aria-hidden="true">?</span>
@@ -380,12 +412,13 @@
                 <p id="gameover-reason" class="winner-card__reason">—</p>
               </div>
             </div>
-            <h3>Paredes restantes</h3>
+            <h3>Clasificación final</h3>
             <div class="summary-table-wrap">
               <table class="summary-table">
                 <thead>
                   <tr>
                     <th scope="col">Jugador</th>
+                    <th scope="col">Movimientos</th>
                     <th scope="col">Paredes</th>
                   </tr>
                 </thead>

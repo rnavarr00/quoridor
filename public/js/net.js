@@ -1,4 +1,4 @@
-import { clearIdentity, loadIdentity, readString, writeString, STORAGE_KEYS } from './state.js';
+import { clearIdentity, loadColorPreferences, loadIdentity, readString, saveColorPreferences, STORAGE_KEYS, writeString } from './state.js';
 
 const MAX_QUEUE = 20;
 const PING_INTERVAL_MS = 20000;
@@ -12,6 +12,8 @@ class NetworkClient {
     this.playerId = identity.playerId;
     this.sessionToken = identity.sessionToken;
     this.alias = identity.alias;
+    this.favoriteColorIndex = identity.favoriteColorIndex;
+    this.altColorIndex = identity.altColorIndex;
     this.socket = null;
     this.status = 'offline';
     this.queue = [];
@@ -52,11 +54,29 @@ class NetworkClient {
     if (this.alias) writeString(STORAGE_KEYS.alias, this.alias);
   }
 
+  setColorPreferences(preferences = {}) {
+    const saved = saveColorPreferences({
+      favoriteColorIndex: preferences.favoriteColorIndex ?? this.favoriteColorIndex,
+      altColorIndex: preferences.altColorIndex ?? this.altColorIndex,
+    });
+    this.favoriteColorIndex = saved.favoriteColorIndex;
+    this.altColorIndex = saved.altColorIndex;
+    return saved;
+  }
+
+  getColorPreferences() {
+    const prefs = loadColorPreferences();
+    this.favoriteColorIndex = prefs.favoriteColorIndex;
+    this.altColorIndex = prefs.altColorIndex;
+    return prefs;
+  }
+
   getIdentity() {
     return {
       playerId: this.playerId,
       sessionToken: this.sessionToken,
       alias: this.alias || readString(STORAGE_KEYS.alias),
+      ...this.getColorPreferences(),
     };
   }
 

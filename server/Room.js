@@ -96,6 +96,26 @@ export class Room {
     throw new ProtocolError('ROOM_FULL');
   }
 
+  resolveColorIndex(options = {}) {
+    const used = new Set([...this.players.values()].map((player) => player.colorIndex));
+    const candidates = [];
+    if (Number.isInteger(options.favoriteColorIndex) && options.favoriteColorIndex >= 0 && options.favoriteColorIndex <= 7) {
+      candidates.push(options.favoriteColorIndex);
+    }
+    if (Number.isInteger(options.altColorIndex) && options.altColorIndex >= 0 && options.altColorIndex <= 7) {
+      candidates.push(options.altColorIndex);
+    }
+    for (const candidate of candidates) {
+      if (!used.has(candidate)) return candidate;
+    }
+    const available = [];
+    for (let index = 0; index < 8; index += 1) {
+      if (!used.has(index)) available.push(index);
+    }
+    if (available.length === 0) throw new ProtocolError('ROOM_FULL');
+    return available[crypto.randomInt(0, available.length)];
+  }
+
   uniqueAlias(base, excludePlayerId = null) {
     const used = new Set();
     for (const player of this.players.values()) {
@@ -121,12 +141,14 @@ export class Room {
     if (!baseAlias) throw new ProtocolError('INVALID_ALIAS');
 
     const name = this.uniqueAlias(baseAlias);
-    const colorIndex = Number.isInteger(options.colorIndex)
-      ? options.colorIndex
-      : this.lowestFreeColor();
+    const explicitColor = Number.isInteger(options.colorIndex) ? options.colorIndex : null;
+    const colorIndex = explicitColor !== null ? explicitColor : this.resolveColorIndex(options);
 
-    if (colorIndex < 0 || colorIndex > 7 || [...this.players.values()].some((p) => p.colorIndex === colorIndex)) {
-      throw new ProtocolError('ROOM_FULL');
+    if (colorIndex < 0 || colorIndex > 7) {
+      throw new ProtocolError(explicitColor !== null ? 'INVALID_PAYLOAD' : 'ROOM_FULL');
+    }
+    if ([...this.players.values()].some((p) => p.colorIndex === colorIndex)) {
+      throw new ProtocolError(explicitColor !== null ? 'ROOM_FULL' : 'ROOM_FULL');
     }
 
     const player = {
@@ -346,10 +368,12 @@ export class Room {
     const engineState = this.game.engine.getState();
     const size = engineState.config.size;
     const playing = engineState.status === 'playing';
+    const turnSeconds = this.game.turnSeconds ?? TURN_SECONDS;
     const remainingSeconds = playing
-      ? clamp(Math.ceil((this.game.turnDeadline - Date.now()) / 1000), 0, TURN_SECONDS)
+      ? clamp(Math.ceil((this.game.turnDeadline - Date.now()) / 1000), 0, turnSeconds)
       : 0;
 
+    const distances = new Map(this.game.engine.getDistances().map((entry) => [entry.id, entry.distance]));
     const players = sortedByColor(engineState.players).map((player) => {
       const connected = player.connected !== false;
       const ghost = Boolean(player.ghost);
@@ -361,6 +385,7 @@ export class Room {
         goal: this.goalPublic(player.goal, size),
         spawn: { x: player.spawn.c, y: player.spawn.r },
         wallsLeft: player.wallsLeft,
+        distanceToGoal: distances.get(player.id) ?? null,
         camping: player.camping ? { ...player.camping } : null,
         ghost,
         connected,
@@ -385,6 +410,7 @@ export class Room {
       walls: { H: horizontal, V: vertical },
       turnPlayerId: playing ? engineState.turnPlayerId : null,
       remainingSeconds,
+      turnSeconds,
       turnNumber: this.game.turnNumber ?? engineState.turnNumber,
       status: engineState.status,
       winnerId: engineState.winnerId ?? null,
@@ -405,10 +431,11 @@ export class Room {
   sendTick() {
     if (this.status !== 'playing' || !this.game || this.game.engine.isFinished()) return;
     const engineState = this.game.engine.state;
+    const turnSeconds = this.game.turnSeconds ?? TURN_SECONDS;
     const remainingSeconds = clamp(
       Math.ceil((this.game.turnDeadline - Date.now()) / 1000),
       0,
-      TURN_SECONDS,
+      turnSeconds,
     );
     this.broadcast('server.tick', {
       roomCode: this.code,
@@ -416,6 +443,7 @@ export class Room {
       turnPlayerId: engineState.turnPlayerId,
       turnNumber: this.game.turnNumber,
       remainingSeconds,
+      turnSeconds,
       timestamp: nowIso(),
     });
   }
@@ -456,7 +484,9 @@ export class Room {
       player.lastInvalidTurnNumber = this.game.turnNumber;
     }
 
-    this.game.turnDeadline = Date.now() + TURN_SECONDS * 1000;
+    const turnSeconds = engine.turnSecondsFor(playerId);
+    this.game.turnSeconds = turnSeconds;
+    this.game.turnDeadline = Date.now() + turnSeconds * 1000;
     this.game.turnNumber = engine.state.turnNumber;
     const token = { gameId: this.game.gameId, turnNumber: this.game.turnNumber };
 
@@ -474,7 +504,7 @@ export class Room {
       } catch (error) {
         this.manager.logError?.('turnTimeout', error);
       }
-    }, TURN_SECONDS * 1000);
+    }, turnSeconds * 1000);
   }
 
   activeCount() {

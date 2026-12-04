@@ -244,8 +244,8 @@ export function validateConfig(input = {}, options = {}) {
     config.maxPlayers = input.maxPlayers;
   }
   if (Object.hasOwn(input, 'wallsPerPlayer')) {
-    if (!Number.isInteger(input.wallsPerPlayer) || input.wallsPerPlayer < 0 || input.wallsPerPlayer > 20) {
-      return { ok: false, code: 'INVALID_CONFIG', message: 'wallsPerPlayer debe ser un entero entre 0 y 20.' };
+    if (!Number.isInteger(input.wallsPerPlayer) || input.wallsPerPlayer < 1 || input.wallsPerPlayer > 20) {
+      return { ok: false, code: 'INVALID_CONFIG', message: 'wallsPerPlayer debe ser un entero entre 1 y 20.' };
     }
     config.wallsPerPlayer = input.wallsPerPlayer;
   }
@@ -301,6 +301,24 @@ export function validatePingPayload(payload) {
     throw new ProtocolError('INVALID_PAYLOAD');
   }
   return { t: payload.t };
+}
+
+export function validateColorIndex(value) {
+  return Number.isInteger(value) && value >= 0 && value <= 7;
+}
+
+export function validateColorPreferences(payload) {
+  const hasFavorite = Object.hasOwn(payload, 'favoriteColorIndex');
+  const hasAlt = Object.hasOwn(payload, 'altColorIndex');
+  if (!hasFavorite && !hasAlt) return null;
+  if (!hasFavorite || !hasAlt) throw new ProtocolError('INVALID_PAYLOAD');
+  if (!validateColorIndex(payload.favoriteColorIndex) || !validateColorIndex(payload.altColorIndex)) {
+    throw new ProtocolError('INVALID_PAYLOAD');
+  }
+  return {
+    favoriteColorIndex: payload.favoriteColorIndex,
+    altColorIndex: payload.altColorIndex,
+  };
 }
 
 export function validateHelloPayload(payload) {

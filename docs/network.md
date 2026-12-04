@@ -9,7 +9,7 @@
 
 - WebSocket en /ws.
 - Código de sala de 6 caracteres.
-- Temporizador fijo de 30 segundos.
+- Temporizador base de 30 segundos, reducido a 15 s cuando el jugador del turno no tiene paredes o ya no queda ninguna colocación de pared posible en el tablero.
 - Antifraude con 2 acciones inválidas.
 - Fantasmas transitables.
 - Fin con rematch al lobby.
@@ -79,7 +79,8 @@ Nombres adicionales permitidos si mantienen esta separación: `server/validation
 
 | Constante | Valor | Notas |
 |---|---:|---|
-| `TURN_SECONDS` | 30 | Fijo; no editable por el host. |
+| `TURN_SECONDS` | 30 | Límite base; no editable por el host. |
+| `FAST_TURN_SECONDS` | 15 | Límite reducido cuando el jugador del turno no tiene paredes o no queda ninguna colocación válida. |
 | `TICK_INTERVAL_MS` | 1000 | Emisión de `server.tick`. |
 | `HEARTBEAT_INTERVAL_MS` | 20000 | Ping WS del servidor. |
 | `HEARTBEAT_TIMEOUT_MS` | 45000 | Sin pong/frame → conexión muerta. |
@@ -267,7 +268,7 @@ Room {
 Player {
   id: string
   alias: string
-  colorIndex: number                 // 0..19
+  colorIndex: number                 // 0..7
   sessionToken: string               // secreto, nunca público
   socket: WebSocket | null
   connected: boolean
@@ -300,7 +301,7 @@ El estado interno no se serializa directamente. `Room.getLobbySnapshot()` y `Roo
 |---|---|---|---:|---|
 | `size` | entero | `12` | 8..16 | Sí, solo en lobby |
 | `maxPlayers` | entero | `4` | 2..8 | Sí, solo en lobby |
-| `wallsPerPlayer` | entero | `10` | 0..20 | Sí, solo en lobby |
+| `wallsPerPlayer` | entero | `10` | 1..20 | Sí, solo en lobby |
 | `spawnMode` | string | `"random"` | `random` \| `central` \| `perimeter` | Sí, solo en lobby |
 | `turnSeconds` | entero | `30` | fijo `30` | No |
 
@@ -339,8 +340,9 @@ Validaciones:
 
 ### 3.5 Asientos y colores
 
-- `colorIndex` ∈ 0..19, asignado al entrar en el lobby al menor índice libre.
-- Durante el lobby se compacta al salir un jugador (se libera su índice y puede reutilizarse).
+- `colorIndex` ∈ 0..7.
+- Al entrar en una sala (creación, unión o matchmaking), el servidor intenta asignar el `favoriteColorIndex` del jugador; si no está libre, intenta `altColorIndex`; si ambos están ocupados o no se envían preferencias válidas, asigna un color libre aleatorio.
+- Durante el lobby se libera el color al salir un jugador y puede reutilizarse.
 - Al comenzar la partida, los índices quedan congelados y determinan el orden de turno y la paleta.
 - Los fantasmas conservan su `colorIndex` y asiento.
 - El host no tiene por qué ser `colorIndex:0`; es el creador o el siguiente conectado tras una transferencia.
@@ -390,7 +392,7 @@ Un `joinRoom` a una partida en curso nunca convierte al jugador en fantasma ni p
 - Se crea un `gameId` nuevo, se instancia `GameEngine` con la configuración vigente y los jugadores activos por `colorIndex`.
 - Se calculan spawns y metas según `spawnMode` (responsabilidad del motor).
 - `status = 'playing'`, `turnNumber = 1`, primer turno para el menor `colorIndex` activo.
-- Se arranca el timer de 30 s y el tick de 1 s.
+- Se arranca el timer del turno (30 s, o 15 s si procede) y el tick de 1 s.
 - Se difunde `server.gameStarted` con el estado público completo.
 
 No se puede iniciar si la configuración no es válida o si no hay suficientes jugadores activos.
@@ -453,14 +455,18 @@ Aunque el jugador tenga una configuración guardada, la partida casual usa siemp
 
 ### 4.3 Emparejamiento
 
-1. Al entrar/salir de la cola, `matchmaking.js` intenta emparejar.
-2. Si hay al menos 2 jugadores en cola, se extraen los primeros 8 como máximo.
-3. Se crea una sala interna con código generado, `status:'lobby'`, host el primero del grupo y la configuración casual anterior.
-4. Se añaden los jugadores en orden FIFO (asientos 0..n-1).
-5. Se envía `server.matchFound` a cada emparejado y, a continuación, `server.gameStarted` con el estado inicial. La partida empieza automáticamente.
-6. Los jugadores restantes permanecen en la cola y se reevalúan si siguen siendo ≥2.
+1. Al entrar/salir de la cola, `matchmaking.js` reevalúa la cola.
+2. Si hay 8 o más jugadores, se extraen los primeros 8 y la partida empieza inmediatamente.
+3. Si hay entre 4 y 7 jugadores, no se crea sala todavía: al alcanzar 4 se arma un temporizador de 30 s que no se reinicia con nuevas entradas.
+4. Si la cola llega a 8 antes de que expire el temporizador, se cancela y empieza inmediatamente con 8.
+5. Si el temporizador expira con 4–7 jugadores, se emparejan todos los presentes.
+6. Si la cola baja de 4, se cancela el temporizador y se sigue esperando.
+7. Se crea una sala interna con código generado, `status:'lobby'`, host el primero del grupo y la configuración casual anterior.
+8. Se añaden los jugadores en orden FIFO (asientos 0..n-1).
+9. Se envía `server.matchFound` a cada emparejado y, a continuación, `server.gameStarted` con el estado inicial. La partida empieza automáticamente.
+10. Los jugadores restantes permanecen en la cola y se reevalúan: con 8 empiezan ya; con 4–7 arrancan un nuevo temporizador.
 
-No hay tiempo de espera máximo: un jugador puede permanecer en cola hasta que se empareje o cancele. Si se queda solo, sigue esperando.
+Con menos de 4 jugadores no hay inicio automático: se sigue esperando hasta alcanzar 4 o cancelar. Con 4–7 hay una espera máxima de 30 s; con 8 el inicio es inmediato.
 
 ### 4.4 Cancelación
 
@@ -511,13 +517,13 @@ Todos los mensajes son texto JSON con esta forma:
 | `type` | Payload | Estado / rol requerido | Validaciones principales | Respuesta / difusión |
 |---|---|---|---|---|
 | `client.hello` | `{ playerId, sessionToken, alias? }` | `NEW` | UUID, token 16..128, alias válido si existe; token correcto si el jugador ya existe | `server.welcome`; si reconecta, `server.playerReconnected` + estado |
-| `client.createRoom` | `{ config?: Partial<Config>, alias?: string }` | `IDENTIFIED`, sin sala ni cola | Config válida y completa tras defaults; alias válido; límites globales | `server.roomCreated` |
-| `client.joinRoom` | `{ code, alias? }` | `IDENTIFIED`, sin sala ni cola | §3.6 completo | `server.roomJoined` + `server.roomUpdate` a los demás |
+| `client.createRoom` | `{ config?: Partial<Config>, alias?: string, favoriteColorIndex?: 0..7, altColorIndex?: 0..7 }` | `IDENTIFIED`, sin sala ni cola | Config válida y completa tras defaults; alias válido; límites globales; preferencias de color opcionales pero si se envía una, deben enviarse ambas y ser índices 0..7 | `server.roomCreated` |
+| `client.joinRoom` | `{ code, alias?, favoriteColorIndex?: 0..7, altColorIndex?: 0..7 }` | `IDENTIFIED`, sin sala ni cola | §3.6 completo; preferencias de color opcionales con la misma validación | `server.roomJoined` + `server.roomUpdate` a los demás |
 | `client.updateConfig` | `{ config: Partial<Config> }` | Lobby, host | §3.7; solo campos editables; `maxPlayers >= players.size` | `server.roomUpdate` a todos |
 | `client.resetConfig` | `{}` | Lobby, host | §3.7 | `server.roomUpdate` a todos |
 | `client.leaveRoom` | `{}` | Lobby o finished | Si `playing` → `GAME_STARTED`; debe estar en sala | `server.leftRoom` al jugador + `server.roomUpdate`/`server.hostChanged` |
 | `client.startGame` | `{}` | Lobby, host | ≥2 conectados no fantasmas; config válida; sala no vacía | `server.gameStarted` a todos |
-| `client.quickPlay` | `{}` | `IDENTIFIED`, sin sala ni cola | §4; cola no llena | `server.matchSearching`; luego `server.matchFound` + `server.gameStarted` |
+| `client.quickPlay` | `{ favoriteColorIndex?: 0..7, altColorIndex?: 0..7 }` | `IDENTIFIED`, sin sala ni cola | §4; cola no llena; preferencias de color opcionales, si se envía una deben enviarse ambas y ser 0..7 | `server.matchSearching`; luego `server.matchFound` + `server.gameStarted` |
 | `client.cancelQuickPlay` | `{}` | `IN_QUEUE` | Estar en cola | `server.matchCancelled` |
 | `client.move` | `{ to: { x, y } }` | `playing`, turno del jugador, activo (no fantasma) | Enteros en tablero; destino ≠ posición actual; reglas del motor (movimiento propio/heredado/pared) | `server.gameState` a todos; posible `server.gameOver` |
 | `client.placeWall` | `{ orientation, x, y }` | `playing`, turno del jugador, activo | `H`/`V`; enteros 0..size-2; pared no solapada; camino válido; `wallsLeft > 0` | `server.gameState` a todos; posible `server.gameOver` |
@@ -566,7 +572,7 @@ Los mensajes `server.roomCreated`, `server.roomJoined`, `server.roomUpdate`, `se
 Config = {
   size: integer 8..16,
   maxPlayers: integer 2..8,
-  wallsPerPlayer: integer 0..20,
+  wallsPerPlayer: integer 1..20,
   spawnMode: "random" | "central" | "perimeter",
   turnSeconds: 30
 }
@@ -574,7 +580,7 @@ Config = {
 RoomPlayer = {
   id: string,
   name: string,
-  colorIndex: integer 0..19,
+  colorIndex: integer 0..7,
   isHost: boolean,
   connected: boolean,
   ghost: boolean
@@ -738,7 +744,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
 **Matchmaking casual**
 
 ```json
-{ "type": "client.quickPlay", "requestId": "req-20", "payload": {} }
+{ "type": "client.quickPlay", "requestId": "req-20", "payload": { "favoriteColorIndex": 0, "altColorIndex": 3 } }
 ```
 
 ```json
@@ -759,7 +765,12 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
   "payload": {
     "roomCode": "K7M2PQ",
     "gameId": "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d",
-    "playerIds": ["8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d", "2b7c9d10-3f4a-4b5c-8d6e-7f8091a2b3c4"],
+    "playerIds": [
+      "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d",
+      "2b7c9d10-3f4a-4b5c-8d6e-7f8091a2b3c4",
+      "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+      "6d2e3f4a-5b6c-4d7e-8f90-1a2b3c4d5e6f"
+    ],
     "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "turnSeconds": 30 }
   }
 }
@@ -946,18 +957,20 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
 | `players` | array | Todos los jugadores históricos de la partida, ordenados por `colorIndex`; incluye fantasmas. |
 | `players[].id` | UUID | Identificador del jugador. |
 | `players[].name` | string | Alias efectivo (con sufijo si hubo colisión). |
-| `players[].colorIndex` | 0..19 | Asiento/color; congelado al iniciar. |
+| `players[].colorIndex` | 0..7 | Asiento/color; congelado al iniciar. |
 | `players[].pos` | `{x,y}` | Posición actual o última posición conocida si es fantasma. |
 | `players[].goal` | `{side,index,x,y}` | Meta: lado (`top`/`bottom`/`left`/`right`) o `any` si es interior; `index` de fila/columna y coordenadas `x`/`y` de la celda. |
 | `players[].spawn` | `{x,y}` | Celda de origen asignada por el motor. |
 | `players[].wallsLeft` | entero | Paredes restantes. Los fantasmas conservan las ya colocadas y su contador. |
+| `players[].distanceToGoal` | entero \| null | Movimientos mínimos por celdas hasta su meta; solo cuentan las paredes, no las fichas ni los saltos. |
 | `players[].ghost` | boolean | `true` si está desconectado, salió o fue marcado AFK. |
 | `players[].connected` | boolean | `true` si hay socket activo. |
 | `players[].isTurn` | boolean | `true` solo para el jugador del turno actual y activo. |
 | `walls.H` | array de `{x,y,playerId}` | Anclas de paredes horizontales colocadas; `playerId` identifica al autor para colorearla. |
 | `walls.V` | array de `{x,y,playerId}` | Anclas de paredes verticales colocadas; `playerId` identifica al autor para colorearla. |
 | `turnPlayerId` | UUID \| null | Jugador del turno; `null` si `finished`. |
-| `remainingSeconds` | entero 0..30 | Tiempo restante del turno, calculado en servidor. |
+| `remainingSeconds` | entero 0..`turnSeconds` | Tiempo restante del turno, calculado en servidor. |
+| `turnSeconds` | 30 \| 15 | Límite efectivo del turno actual. |
 | `turnNumber` | entero ≥1 | Número de turno global; empieza en 1 y se incrementa al avanzar. |
 | `status` | `playing` \| `finished` | Estado de la partida. |
 | `winnerId` | UUID \| null | Ganador si `finished`; `null` si no hay ganador. |
@@ -991,14 +1004,15 @@ El cliente solo debe usar `remainingSeconds` como referencia visual; la autorida
 ### 7.1 Inicio y avance
 
 - Al empezar la partida, el turno 1 corresponde al menor `colorIndex` activo.
-- Al inicio de cada turno: `turnNumber` se incrementa (excepto el primero), se fija `turnDeadline = now + 30 000 ms`, se resetea `invalidCountedThisTurn` del jugador entrante y se arranca/renueva el timer.
+- Al inicio de cada turno: `turnNumber` se incrementa (excepto el primero), se calcula `turnSeconds` (30 s, o 15 s si el jugador entrante no tiene paredes o no queda ninguna colocación válida), se fija `turnDeadline = now + turnSeconds * 1000`, se resetea `invalidCountedThisTurn` del jugador entrante y se arranca/renueva el timer.
 - Un turno termina por acción válida, por timeout, por conversión del jugador en fantasma o por fin de partida.
 - Cada acción válida avanza inmediatamente al siguiente jugador activo; no se espera al siguiente tick.
 - El tick de 1 s se emite mientras `status === 'playing'` y contiene `turnPlayerId`, `turnNumber` y `remainingSeconds`.
 
 ### 7.2 Cálculo de tiempo
 
-- `remainingSeconds = clamp(ceil((turnDeadline - Date.now()) / 1000), 0, 30)`.
+- `remainingSeconds = clamp(ceil((turnDeadline - Date.now()) / 1000), 0, turnSeconds)`.
+- `turnSeconds` es 30 por defecto y baja a 15 si el jugador del turno no tiene paredes o si no queda ninguna colocación válida en el tablero.
 - El deadline absoluto vive solo en el servidor.
 - El tick se programa con corrección de deriva (no acumular `setInterval` sin control); a `remainingSeconds === 0` se procesa el timeout como máximo una vez.
 - Un mensaje que llega después del deadline pero antes de que el servidor procese el timeout se trata así: primero se ejecuta el timeout (autoridad), después se evalúa el mensaje, que probablemente recibirá `NOT_YOUR_TURN`.
@@ -1022,7 +1036,7 @@ Tras el auto-move o el pase:
 
 ### 7.4 Turnos de fantasmas
 
-- Si el siguiente jugador es fantasma, su turno se omite inmediatamente: no se esperan 30 s ni se emite tick con él como `turnPlayerId`.
+- Si el siguiente jugador es fantasma, su turno se omite inmediatamente: no se espera el límite del turno (30 s o 15 s) ni se emite tick con él como `turnPlayerId`.
 - Se incrementa `turnNumber` y se avanza al siguiente activo.
 - Si al avanzar no queda ningún jugador activo, se termina la partida (§9.7).
 - La omisión de turnos de fantasmas no genera toasts repetitivos; como máximo un aviso agregado al detectar el fantasma.
@@ -1341,7 +1355,7 @@ A / B                Servidor
 | T09 | Acción fuera de turno | A mueve cuando el turno es de B | `actionRejected` `NOT_YOUR_TURN`; estado intacto |
 | T10 | Pared solapada y fuera de rango | Colocar misma `H` dos veces; colocar `x=size-1` | `WALL_OVERLAP` y `WALL_OUT_OF_BOUNDS`; estado intacto |
 | T11 | Pared bloquea camino | Colocar pared que encierra a un jugador activo | `actionRejected` `PATH_BLOCKED`; pared no añadida |
-| T12 | Sin paredes | `wallsPerPlayer:0`; intentar `placeWall` | `NO_WALLS_LEFT`; turno continúa |
+| T12 | Sin paredes restantes | `wallsPerPlayer:1`; colocar una pared; intentar `placeWall` de nuevo | `NO_WALLS_LEFT`; turno continúa |
 | T13 | Timeout y auto-move | A no actúa durante 30 s | Ticks llegan a 0; servidor auto-mueve a A; nuevo `gameState`; sigue el turno |
 | T14 | AFK primer y segundo turno inválido | A hace un movimiento ilegal en dos turnos distintos | Primero: `warning:true` + toast; segundo: A fantasma, `playerDisconnected`, cierre 4003 |
 | T15 | Desconexión en partida | B cierra socket en su turno | B fantasma; paredes permanecen; su turno se omite; A recibe estado actualizado |

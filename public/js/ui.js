@@ -105,6 +105,7 @@ class UI {
     });
     this.bindEvents();
     this.applyPrefs();
+    this.setColorPreferences(app.prefs);
     this.setCreateDefaults(CREATE_DEFAULT_CONFIG);
     this.setLocalDefaults();
     this.showScreen('home', { focus: false, push: false });
@@ -116,19 +117,19 @@ class UI {
       'connection-banner', 'connection-banner-text', 'connection-overlay', 'connection-overlay-text',
       'identity-summary', 'alias', 'alias-error', 'alias-form', 'home-connection-hint',
       'theme-off', 'theme-on',
-      'howto-toggle', 'howto-panel', 'create-form', 'create-size', 'create-max-players',
-      'create-walls', 'create-walls-value', 'create-spawn', 'create-summary', 'create-error',
+      'howto-toggle', 'howto-panel', 'favorite-color', 'alt-color', 'create-form', 'create-size', 'create-max-players',
+      'create-walls', 'create-walls-value', 'create-walls-picker', 'create-spawn', 'create-error',
       'create-submit', 'create-reset', 'join-form', 'room-code', 'room-code-error', 'join-error',
       'join-submit', 'paste-code', 'local-form', 'local-size', 'local-player-count', 'local-walls',
-      'local-walls-value', 'local-spawn', 'local-players', 'local-summary', 'local-error',
+      'local-walls', 'local-walls-value', 'local-walls-picker', 'local-spawn', 'local-players', 'local-error',
       'local-submit', 'local-reset', 'queue-status', 'queue-detail', 'queue-error', 'queue-cancel',
       'lobby-title', 'copy-code', 'lobby-status', 'lobby-player-count', 'lobby-players',
       'lobby-error', 'lobby-leave', 'lobby-start', 'lobby-start-hint', 'lobby-config-form',
-      'lobby-config-note', 'lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-walls-value',
+      'lobby-config-note', 'lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-walls-value', 'lobby-walls-picker',
       'lobby-spawn', 'lobby-config-summary', 'lobby-reset', 'board-frame', 'game-room-code',
       'game-copy-code', 'game-status', 'game-connection-dot', 'game-status-text',
       'players-drawer-toggle', 'game-main', 'game-message', 'aside-backdrop', 'game-aside',
-      'close-aside', 'game-players', 'leave-game', 'game-timer', 'timer-value', 'timer-fill',
+      'close-aside', 'game-players', 'pause-game', 'leave-game', 'game-timer', 'timer-value', 'timer-fill',
       'game-howto', 'players-panel-title', 'game-live-panel', 'game-over-panel', 'gameover-title',
       'gameover-avatar', 'gameover-winner-name', 'gameover-reason',
       'gameover-players', 'gameover-error', 'gameover-rematch', 'gameover-leave',
@@ -160,11 +161,96 @@ class UI {
     fillRangeSelect(this.el.createMaxPlayers, 2, 8);
     fillRangeSelect(this.el.lobbyMaxPlayers, 2, 8);
     fillRangeSelect(this.el.localPlayerCount, 2, 8);
+    this.populateColorPreferences();
+    this.renderWallPickers();
+  }
+
+  renderWallPickers() {
+    const configs = [
+      { picker: this.el.createWallsPicker, range: this.el.createWalls, label: 'Crear: paredes por jugador' },
+      { picker: this.el.localWallsPicker, range: this.el.localWalls, label: 'Local: paredes por jugador' },
+      { picker: this.el.lobbyWallsPicker, range: this.el.lobbyWalls, label: 'Sala: paredes por jugador' },
+    ];
+    for (const config of configs) this.renderWallPicker(config);
+  }
+
+  renderWallPicker({ picker, range, label }) {
+    if (!picker || !range) return;
+    const min = Number(range.min ?? 1);
+    const max = Number(range.max ?? 20);
+    picker.replaceChildren();
+    picker.dataset.label = label;
+    for (let value = min; value <= max; value += 1) {
+      const button = create('button', 'wall-picker__item', String(value));
+      button.type = 'button';
+      button.dataset.wallValue = String(value);
+      button.setAttribute('aria-label', `${value} pared${value === 1 ? '' : 'es'} por jugador`);
+      button.setAttribute('aria-pressed', 'false');
+      picker.appendChild(button);
+    }
+  }
+
+  syncWallPicker(range, picker, value) {
+    if (!range || !picker) return;
+    const min = Number(range.min ?? 1);
+    const max = Number(range.max ?? 20);
+    const safe = clampNumber(value, min, max, min);
+    range.value = String(safe);
+    for (const item of picker.querySelectorAll('[data-wall-value]')) {
+      const itemValue = Number(item.dataset.wallValue);
+      const active = itemValue <= safe;
+      item.classList.toggle('is-active', active);
+      item.classList.toggle('is-current', itemValue === safe);
+      item.setAttribute('aria-pressed', String(itemValue === safe));
+    }
+  }
+
+  bindWallPicker(range, picker, onChange) {
+    if (!range || !picker) return;
+    picker.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-wall-value]');
+      if (!button || range.disabled) return;
+      const value = Number(button.dataset.wallValue);
+      this.syncWallPicker(range, picker, value);
+      onChange?.(value);
+    });
+  }
+
+  populateColorPreferences() {
+    const groups = [
+      { el: this.el.favoriteColor, name: 'favorite-color', label: 'Color favorito' },
+      { el: this.el.altColor, name: 'alt-color', label: 'Color alternativo' },
+    ];
+    for (const group of groups) {
+      if (!group.el) continue;
+      group.el.replaceChildren();
+      for (let index = 0; index < PLAYER_COLOR_NAMES.length; index += 1) {
+        const colorName = PLAYER_COLOR_NAMES[index];
+        const input = create('input', 'color-picker__input sr-only');
+        input.type = 'radio';
+        input.name = group.name;
+        input.id = `${group.name}-${index}`;
+        input.value = String(index);
+        input.dataset.colorPreference = group.name;
+        input.setAttribute('aria-label', `${group.label}: ${colorName}`);
+        const swatch = create('label', 'color-picker__swatch');
+        swatch.htmlFor = input.id;
+        swatch.title = colorName;
+        swatch.style.setProperty('--swatch-color', colorVar(index));
+        group.el.append(input, swatch);
+      }
+    }
   }
 
   bindEvents() {
     this.el.alias?.addEventListener('input', () => this.onAliasInput());
     this.el.alias?.addEventListener('blur', () => this.onAliasBlur());
+    this.el.favoriteColor?.addEventListener('change', (event) => {
+      if (event.target.closest('[data-color-preference="favorite-color"]')) this.onColorPreferenceChange('favorite');
+    });
+    this.el.altColor?.addEventListener('change', (event) => {
+      if (event.target.closest('[data-color-preference="alt-color"]')) this.onColorPreferenceChange('alt');
+    });
     this.el.alias?.addEventListener('keydown', (event) => {
       if (event.key === 'Enter') {
         event.preventDefault();
@@ -208,7 +294,8 @@ class UI {
       });
     }
 
-    this.el.createForm?.addEventListener('input', () => this.updateCreateSummary());
+    this.bindWallPicker(this.el.createWalls, this.el.createWallsPicker, () => this.syncCreateConfig());
+    this.el.createForm?.addEventListener('input', () => this.syncCreateConfig());
     this.el.createForm?.addEventListener('submit', (event) => {
       event.preventDefault();
       if (this.createPending) return;
@@ -258,6 +345,7 @@ class UI {
       }
     });
 
+    this.bindWallPicker(this.el.localWalls, this.el.localWallsPicker, () => this.syncLocalConfig());
     this.el.localForm?.addEventListener('input', (event) => this.onLocalInput(event));
     this.el.localForm?.addEventListener('change', (event) => this.onLocalChange(event));
     this.el.localForm?.addEventListener('submit', (event) => {
@@ -274,6 +362,10 @@ class UI {
       this.handlers.onCancelQueue?.();
     });
 
+    this.bindWallPicker(this.el.lobbyWalls, this.el.lobbyWallsPicker, () => {
+      this.updateLobbySummary();
+      this.scheduleLobbyConfig({ wallsPerPlayer: Number(this.el.lobbyWalls.value) });
+    });
     this.el.lobbyConfigForm?.addEventListener('input', (event) => this.onLobbyConfigInput(event));
     this.el.lobbyConfigForm?.addEventListener('change', (event) => this.onLobbyConfigChange(event));
     this.el.lobbyConfigForm?.addEventListener('submit', (event) => event.preventDefault());
@@ -293,6 +385,7 @@ class UI {
     this.el.closeAside?.addEventListener('click', () => this.closeAside(true));
     this.el.asideBackdrop?.addEventListener('click', () => this.closeAside(true));
 
+    this.el.pauseGame?.addEventListener('click', () => this.handlers.onPauseToggle?.());
     this.el.leaveGame?.addEventListener('click', () => this.confirmLeaveGame());
     this.el.gameHowto?.addEventListener('click', () => this.openHowTo());
 
@@ -362,6 +455,45 @@ class UI {
     this.updateHomeActions();
     this.el.identitySummary.textContent = result.ok ? `Jugando como ${result.value}` : '';
     if (options.updateFirstLocal && result.ok) this.updateFirstLocalName(result.value);
+  }
+
+  setColorPreferences(preferences = {}) {
+    const favorite = Number(preferences.favoriteColorIndex);
+    let alt = Number(preferences.altColorIndex);
+    const safeFavorite = Number.isInteger(favorite) && favorite >= 0 && favorite < PLAYER_COLORS.length ? favorite : 0;
+    if (!Number.isInteger(alt) || alt < 0 || alt >= PLAYER_COLORS.length || alt === safeFavorite) {
+      alt = Array.from({ length: PLAYER_COLORS.length }, (_, index) => index).find((index) => index !== safeFavorite) ?? 0;
+    }
+    const favoriteInput = this.el.favoriteColor?.querySelector(`[data-color-preference="favorite-color"][value="${safeFavorite}"]`);
+    const altInput = this.el.altColor?.querySelector(`[data-color-preference="alt-color"][value="${alt}"]`);
+    if (favoriteInput) favoriteInput.checked = true;
+    if (altInput) altInput.checked = true;
+    return { favoriteColorIndex: safeFavorite, altColorIndex: alt };
+  }
+
+  getColorPreferences() {
+    const favorite = Number(this.el.favoriteColor?.querySelector('[data-color-preference="favorite-color"]:checked')?.value);
+    const alt = Number(this.el.altColor?.querySelector('[data-color-preference="alt-color"]:checked')?.value);
+    const safeFavorite = Number.isInteger(favorite) && favorite >= 0 && favorite < PLAYER_COLORS.length ? favorite : 0;
+    const safeAltRaw = Number.isInteger(alt) && alt >= 0 && alt < PLAYER_COLORS.length ? alt : 1;
+    const safeAlt = safeAltRaw === safeFavorite
+      ? (Array.from({ length: PLAYER_COLORS.length }, (_, index) => index).find((index) => index !== safeFavorite) ?? 0)
+      : safeAltRaw;
+    return { favoriteColorIndex: safeFavorite, altColorIndex: safeAlt };
+  }
+
+  onColorPreferenceChange(source) {
+    const prefs = this.getColorPreferences();
+    if (source === 'favorite' && prefs.altColorIndex === prefs.favoriteColorIndex) {
+      prefs.altColorIndex = Array.from({ length: PLAYER_COLORS.length }, (_, index) => index)
+        .find((index) => index !== prefs.favoriteColorIndex) ?? prefs.altColorIndex;
+    }
+    if (source === 'alt' && prefs.altColorIndex === prefs.favoriteColorIndex) {
+      prefs.favoriteColorIndex = Array.from({ length: PLAYER_COLORS.length }, (_, index) => index)
+        .find((index) => index !== prefs.altColorIndex) ?? prefs.favoriteColorIndex;
+    }
+    const saved = this.setColorPreferences(prefs);
+    this.handlers.onColorPreferencesChange?.(saved);
   }
 
   onAliasInput() {
@@ -468,10 +600,10 @@ class UI {
     if (this.el.gameStatusText) this.el.gameStatusText.textContent = label;
   }
 
-  updateCreateSummary() {
+  syncCreateConfig() {
     const config = this.getCreateConfig();
     if (this.el.createWallsValue) this.el.createWallsValue.textContent = String(config.wallsPerPlayer);
-    if (this.el.createSummary) this.el.createSummary.textContent = configSummary(config);
+    this.syncWallPicker(this.el.createWalls, this.el.createWallsPicker, config.wallsPerPlayer);
   }
 
   getCreateConfig() {
@@ -490,15 +622,16 @@ class UI {
     this.el.createMaxPlayers.value = String(safe.maxPlayers);
     this.el.createWalls.value = String(safe.wallsPerPlayer);
     this.el.createSpawn.value = safe.spawnMode;
-    this.updateCreateSummary();
+    this.syncCreateConfig();
   }
 
   setCreatePending(pending) {
     this.createPending = Boolean(pending);
     this.el.createForm.dataset.pending = pending ? 'true' : 'false';
     this.el.createForm.setAttribute('aria-busy', String(Boolean(pending)));
-    const controls = this.el.createForm.querySelectorAll('input, select, #create-reset, #create-submit');
+    const controls = this.el.createForm.querySelectorAll('input, select, #create-submit');
     for (const control of controls) control.disabled = Boolean(pending);
+    this.el.createReset.disabled = Boolean(pending);
     this.el.createSubmit.textContent = pending ? 'Creando sala…' : 'Crear sala';
   }
 
@@ -648,6 +781,7 @@ class UI {
     this.el.lobbyMaxPlayers.value = String(safe.maxPlayers);
     this.el.lobbyWalls.value = String(safe.wallsPerPlayer);
     this.el.lobbyWallsValue.textContent = String(safe.wallsPerPlayer);
+    this.syncWallPicker(this.el.lobbyWalls, this.el.lobbyWallsPicker, safe.wallsPerPlayer);
     this.el.lobbySpawn.value = safe.spawnMode;
     this.el.lobbyConfigSummary.textContent = configSummary(safe, this.roomSnapshot?.players?.length || null);
     this.el.lobbyConfigNote.textContent = note;
@@ -665,6 +799,18 @@ class UI {
     }
   }
 
+  scheduleLobbyConfig(changes) {
+    if (this.suppressLobbyEvents || this.lobbyPending) return;
+    Object.assign(this.lobbyConfigPending, changes);
+    if (this.lobbyConfigTimer) clearTimeout(this.lobbyConfigTimer);
+    this.lobbyConfigTimer = setTimeout(() => {
+      this.lobbyConfigTimer = null;
+      const pending = this.lobbyConfigPending;
+      this.lobbyConfigPending = {};
+      this.handlers.onLobbyConfig?.(pending);
+    }, 200);
+  }
+
   onLobbyConfigChange(event) {
     if (this.suppressLobbyEvents || this.lobbyPending) return;
     const target = event.target;
@@ -677,14 +823,7 @@ class UI {
     };
     const [key, value] = mapping[target.id];
     this.updateLobbySummary();
-    Object.assign(this.lobbyConfigPending, { [key]: value });
-    if (this.lobbyConfigTimer) clearTimeout(this.lobbyConfigTimer);
-    this.lobbyConfigTimer = setTimeout(() => {
-      this.lobbyConfigTimer = null;
-      const changes = this.lobbyConfigPending;
-      this.lobbyConfigPending = {};
-      this.handlers.onLobbyConfig?.(changes);
-    }, 200);
+    this.scheduleLobbyConfig({ [key]: value });
   }
 
   updateLobbySummary() {
@@ -696,6 +835,7 @@ class UI {
       turnSeconds: 30,
     }, this.roomSnapshot?.config || CREATE_DEFAULT_CONFIG);
     this.el.lobbyWallsValue.textContent = String(config.wallsPerPlayer);
+    this.syncWallPicker(this.el.lobbyWalls, this.el.lobbyWallsPicker, config.wallsPerPlayer);
     this.el.lobbyConfigSummary.textContent = configSummary(config, this.roomSnapshot?.players?.length || null);
   }
 
@@ -721,7 +861,7 @@ class UI {
     this.el.gameRoomCode.setAttribute('aria-label', this.lastMode === 'local' ? 'Partida local' : `Código de sala ${this.gameRoomCode}`);
     this.board.render(view, {
       myId,
-      canAct: !finished && Boolean(options.canAct),
+      canAct: !finished && !Boolean(options.paused) && Boolean(options.canAct),
       pending: !finished && Boolean(options.pending),
       finished,
     });
@@ -737,10 +877,15 @@ class UI {
     } else {
       this.setGamePhase(false);
       if (this.lastMode === 'local') {
-        this.setTimerStatic('—');
+        const remaining = Number.isFinite(view.remainingSeconds) ? view.remainingSeconds : 30;
+        const duration = Number.isFinite(view.turnSeconds) ? view.turnSeconds : 30;
+        this.updateTimer(remaining, duration);
+        if (options.paused) this.pauseTimer();
+        else this.resumeTimer();
       } else {
         const remaining = Number.isFinite(view.remainingSeconds) ? view.remainingSeconds : 30;
-        this.startTimer(remaining);
+        const duration = Number.isFinite(view.turnSeconds) ? view.turnSeconds : 30;
+        this.startTimer(remaining, duration);
         if (this.connection !== 'online') this.pauseTimer();
       }
     }
@@ -815,6 +960,17 @@ class UI {
     const player = view && myId
       ? (view.players || []).find((entry) => entry.id === myId)
       : null;
+    const local = this.lastMode === 'local';
+    const paused = Boolean(options.paused);
+    if (this.el.pauseGame) {
+      const showPause = local && !Boolean(options.finished);
+      this.el.pauseGame.hidden = !showPause;
+      this.el.pauseGame.disabled = !showPause;
+      this.el.pauseGame.setAttribute('aria-pressed', String(paused));
+      this.el.pauseGame.setAttribute('aria-label', paused ? 'Reanudar partida' : 'Pausar partida');
+      this.el.pauseGame.title = paused ? 'Reanudar partida' : 'Pausar partida';
+      this.el.pauseGame.classList.toggle('is-paused', paused);
+    }
     this.el.leaveGame.disabled = Boolean(options.pending) || Boolean(options.finished);
     if (player?.ghost) {
       this.el.leaveGame.textContent = 'Estás fuera de la partida';
@@ -826,9 +982,18 @@ class UI {
 
   updateGameMessage(view, myId, current, options) {
     if (!this.el.gameMessage) return;
-    if (view.status === 'finished') {
+    const finished = view.status === 'finished';
+    const paused = Boolean(options.paused);
+    this.el.gameMessage.classList.toggle('game-message--finished', finished);
+    if (finished) {
       this.el.gameMessage.hidden = false;
       this.el.gameMessage.textContent = 'Partida finalizada';
+      return;
+    }
+    this.el.gameMessage.classList.toggle('game-message--paused', paused);
+    if (paused) {
+      this.el.gameMessage.hidden = false;
+      this.el.gameMessage.textContent = 'Partida en pausa';
       return;
     }
     if (options.waiting) {
@@ -863,7 +1028,12 @@ class UI {
     const state = payload?.state || this.lastGameState;
     if (!state) return;
     const changed = this.setGamePhase(true);
-    const players = [...(state.players || [])].sort((a, b) => a.colorIndex - b.colorIndex);
+    const players = [...(state.players || [])];
+    const rankedPlayers = [...players].sort((a, b) => {
+      const distanceA = Number.isFinite(a.distanceToGoal) ? a.distanceToGoal : Infinity;
+      const distanceB = Number.isFinite(b.distanceToGoal) ? b.distanceToGoal : Infinity;
+      return distanceA - distanceB || a.colorIndex - b.colorIndex;
+    });
     const winnerId = payload?.winnerId || state.winnerId || null;
     const winner = players.find((player) => player.id === winnerId) || null;
     const winnerName = payload?.winnerName || winner?.name || null;
@@ -880,7 +1050,7 @@ class UI {
 
     this.el.gameoverPlayers.replaceChildren();
     const fragment = document.createDocumentFragment();
-    for (const player of players) {
+    for (const player of rankedPlayers) {
       const row = document.createElement('tr');
       if (player.id === winnerId) row.classList.add('is-winner');
       if (player.id === options.myId) row.classList.add('is-self');
@@ -890,10 +1060,11 @@ class UI {
       const avatar = create('span', 'avatar avatar--sm', playerInitial(player.name));
       avatar.style.setProperty('--player-color', colorVar(player.colorIndex));
       avatar.setAttribute('aria-hidden', 'true');
-      nameWrap.append(avatar, create('span', '', player.name));
+      nameWrap.append(avatar, create('span', 'summary-player__name', player.name));
       if (player.id === options.myId) nameWrap.appendChild(create('span', 'badge badge--self', 'Tú'));
       nameCell.appendChild(nameWrap);
-      row.append(nameCell, create('td', '', String(Number(player.wallsLeft) || 0)));
+      const moves = Number.isFinite(player.distanceToGoal) ? String(player.distanceToGoal) : '—';
+      row.append(nameCell, create('td', '', moves), create('td', '', String(Number(player.wallsLeft) || 0)));
       fragment.appendChild(row);
     }
     this.el.gameoverPlayers.appendChild(fragment);
@@ -939,37 +1110,50 @@ class UI {
     this.el.gameTimer.classList.remove('is-urgent');
   }
 
-  startTimer(remaining = 30) {
-    const value = clampNumber(remaining, 0, 30, 30);
+  startTimer(remaining = 30, duration = 30) {
+    const safeDuration = clampNumber(duration, 1, 60, 30);
+    const value = clampNumber(remaining, 0, safeDuration, safeDuration);
     this.timer.remaining = value;
-    this.timer.duration = 30;
+    this.timer.duration = safeDuration;
     this.timer.receivedAt = performance.now();
     this.timer.paused = false;
     this.timer.active = true;
     this.timer.lastAnnouncedSecond = null;
     this.timer.zeroReached = false;
     this.renderTimer(value);
+    if (this.lastMode === 'local') {
+      if (this.timer.raf) { cancelAnimationFrame(this.timer.raf); this.timer.raf = null; }
+      return;
+    }
     if (!this.timer.raf) {
       this.timer.raf = requestAnimationFrame(() => this.timerLoop());
     }
   }
 
-  updateTimer(remaining) {
-    if (!this.timer.active) {
-      this.startTimer(remaining);
-      return;
-    }
-    const value = clampNumber(remaining, 0, 30, 0);
+  updateTimer(remaining, duration = this.timer.duration) {
+    const number = Number(duration);
+    const safeDuration = Number.isFinite(number) && number >= 1 && number <= 60
+      ? clampNumber(number, 1, 60, this.timer.duration)
+      : null;
+    if (safeDuration !== null) this.timer.duration = safeDuration;
+    const value = clampNumber(remaining, 0, this.timer.duration, 0);
     this.timer.remaining = value;
     this.timer.receivedAt = performance.now();
     this.timer.zeroReached = false;
+    this.timer.active = true;
     this.renderTimer(value);
+    if (this.lastMode === 'local' && this.timer.raf) {
+      cancelAnimationFrame(this.timer.raf);
+      this.timer.raf = null;
+    }
   }
 
   pauseTimer() {
     if (!this.timer.active || this.timer.paused) return;
-    const elapsed = (performance.now() - this.timer.receivedAt) / 1000;
-    this.timer.remaining = Math.max(0, this.timer.remaining - elapsed);
+    if (this.lastMode !== 'local') {
+      const elapsed = (performance.now() - this.timer.receivedAt) / 1000;
+      this.timer.remaining = Math.max(0, this.timer.remaining - elapsed);
+    }
     this.timer.paused = true;
     this.renderTimer(this.timer.remaining);
   }
@@ -978,16 +1162,20 @@ class UI {
     if (!this.timer.active || !this.timer.paused) return;
     this.timer.receivedAt = performance.now();
     this.timer.paused = false;
+    if (this.lastMode !== 'local' && !this.timer.raf) {
+      this.timer.raf = requestAnimationFrame(() => this.timerLoop());
+    }
   }
 
   stopTimer() {
     if (this.timer.raf) cancelAnimationFrame(this.timer.raf);
     this.timer.raf = null;
     this.timer.active = false;
+    this.timer.paused = false;
   }
 
   timerLoop() {
-    if (!this.timer.active) {
+    if (!this.timer.active || this.lastMode === 'local') {
       this.timer.raf = null;
       return;
     }
@@ -997,10 +1185,8 @@ class UI {
       this.renderTimer(remaining);
       if (remaining <= 0 && !this.timer.zeroReached) {
         this.timer.zeroReached = true;
-        if (this.lastMode !== 'local') {
-          this.announce('Tiempo agotado. Esperando al servidor.');
-          if (this.handlers.onTimerExpired) this.handlers.onTimerExpired();
-        }
+        this.announce('Tiempo agotado. Esperando al servidor.');
+        if (this.handlers.onTimerExpired) this.handlers.onTimerExpired();
       }
     }
     this.timer.raf = requestAnimationFrame(() => this.timerLoop());
@@ -1011,6 +1197,7 @@ class UI {
     this.el.timerValue.textContent = String(seconds);
     const ratio = this.timer.duration > 0 ? Math.max(0, Math.min(1, remaining / this.timer.duration)) : 0;
     this.el.timerFill.style.transform = `scaleX(${ratio})`;
+    this.el.timebar?.setAttribute('aria-valuemax', String(this.timer.duration));
     this.el.timebar?.setAttribute('aria-valuenow', String(seconds));
     this.el.timebar?.setAttribute('aria-valuetext', `${seconds} segundos`);
     this.el.gameTimer.classList.toggle('is-urgent', seconds <= 5);
@@ -1058,7 +1245,7 @@ class UI {
     this.localPlayerData = [];
     const alias = validateAlias(this.el.alias?.value || '');
     this.renderLocalPlayers(defaults.maxPlayers, { reset: true, firstAlias: alias.ok ? alias.value : '' });
-    this.updateLocalSummary();
+    this.syncLocalConfig();
   }
 
   renderLocalPlayers(count, options = {}) {
@@ -1066,12 +1253,17 @@ class UI {
     const previous = reset ? [] : this.localPlayerData;
     const next = [];
     const used = new Set();
+    const colorPrefs = this.getColorPreferences();
+    const preferred = [colorPrefs.favoriteColorIndex, colorPrefs.altColorIndex];
     for (let index = 0; index < count; index += 1) {
       const old = previous[index];
       let name = old?.name || (index === 0 && firstAlias ? firstAlias : `Jugador ${index + 1}`);
-      let colorIndex = Number.isInteger(old?.colorIndex) ? old.colorIndex : index;
-      if (used.has(colorIndex)) {
-        colorIndex = Array.from({ length: PLAYER_COLORS.length }, (value, key) => key).find((value) => !used.has(value));
+      let colorIndex = Number.isInteger(old?.colorIndex) ? old.colorIndex : null;
+      if (colorIndex === null) {
+        colorIndex = preferred.find((candidate) => Number.isInteger(candidate) && !used.has(candidate));
+      }
+      if (!Number.isInteger(colorIndex) || used.has(colorIndex)) {
+        colorIndex = Array.from({ length: PLAYER_COLORS.length }, (_, key) => key).find((value) => !used.has(value));
       }
       used.add(colorIndex);
       next.push({ name, colorIndex });
@@ -1083,7 +1275,7 @@ class UI {
       fragment.appendChild(this.createLocalPlayerRow(index, next[index]));
     }
     this.el.localPlayers.appendChild(fragment);
-    this.updateLocalSummary();
+    this.syncLocalConfig();
   }
 
   createLocalPlayerRow(index, player) {
@@ -1177,11 +1369,11 @@ class UI {
     }
     if (event.target === this.el.localWalls) {
       this.el.localWallsValue.textContent = this.el.localWalls.value;
-      this.updateLocalSummary();
+      this.syncLocalConfig();
     }
   }
 
-  updateLocalSummary() {
+  syncLocalConfig() {
     const config = sanitizeConfig({
       size: Number(this.el.localSize.value),
       maxPlayers: Number(this.el.localPlayerCount.value),
@@ -1190,7 +1382,7 @@ class UI {
       turnSeconds: 30,
     }, LOCAL_DEFAULT_CONFIG);
     this.el.localWallsValue.textContent = String(config.wallsPerPlayer);
-    this.el.localSummary.textContent = configSummary(config, config.maxPlayers);
+    this.syncWallPicker(this.el.localWalls, this.el.localWallsPicker, config.wallsPerPlayer);
   }
 
   updateFirstLocalName(alias) {
@@ -1254,8 +1446,9 @@ class UI {
   }
 
   setLocalPending(pending) {
-    const controls = this.el.localForm.querySelectorAll('input, select, #local-reset, #local-submit');
+    const controls = this.el.localForm.querySelectorAll('input, select, #local-submit');
     for (const control of controls) control.disabled = Boolean(pending);
+    this.el.localReset.disabled = Boolean(pending);
     this.el.localSubmit.textContent = pending ? 'Preparando…' : 'Empezar';
   }
 

@@ -174,12 +174,14 @@ test('sala, partida, rechazo, desconexión y reconexión', { timeout: 20000 }, a
   assert.ok(gameState.config.turnSeconds === 30);
   assert.ok(gameState.turnPlayerId);
   assert.ok(gameState.remainingSeconds <= 30 && gameState.remainingSeconds >= 0);
+  assert.equal(gameState.turnSeconds, 30);
   for (const player of gameState.players) {
     assert.ok(Number.isInteger(player.pos.x));
     assert.ok(Number.isInteger(player.pos.y));
     assert.ok(Number.isInteger(player.goal.x));
     assert.ok(Number.isInteger(player.goal.y));
     assert.ok(Number.isInteger(player.spawn.x));
+    assert.ok(Number.isInteger(player.distanceToGoal) && player.distanceToGoal >= 0);
   }
 
   const turnPlayerId = gameState.turnPlayerId;
@@ -421,6 +423,11 @@ test('updateConfig y resetConfig', { timeout: 10000 }, async (t) => {
   assert.equal(tooBig.payload.code, 'INVALID_CONFIG');
   assert.equal(ctx.app.manager.rooms.get(code).config.size, 16);
 
+  send(a.ws, 'client.updateConfig', { config: { wallsPerPlayer: 0 } }, 'cfg-no-walls');
+  const noWalls = await expectMessage(errorsA, (msg) => msg.type === 'server.error' && msg.requestId === 'cfg-no-walls');
+  assert.equal(noWalls.payload.code, 'INVALID_CONFIG');
+  assert.equal(ctx.app.manager.rooms.get(code).config.wallsPerPlayer, 8);
+
   send(a.ws, 'client.resetConfig', {}, 'cfg-reset');
   const resetA = await expectMessage(watcherA, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 12);
   const resetB = await expectMessage(watcherB, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 12);
@@ -508,15 +515,45 @@ test('timeout de 30 s con auto-move mantiene el bucle de turno', { timeout: 1000
   const remaining = room.game.turnDeadline - Date.now();
   assert.ok(remaining > 29000 && remaining <= 30000, `deadline inesperado: ${remaining}`);
 
-  const watcherA = watch(a.ws);
+  const turnSocket = initial.turnPlayerId === a.playerId ? a.ws : b.ws;
+  const watcherTurn = watch(turnSocket);
   forceTimeout(ctx.app, code);
-  const timeoutToast = await expectMessage(watcherA, (msg) => msg.type === 'server.toast' && msg.payload.code === 'TURN_TIMEOUT');
+  const timeoutToast = await expectMessage(watcherTurn, (msg) => msg.type === 'server.toast' && msg.payload.code === 'TURN_TIMEOUT');
   assert.equal(timeoutToast.payload.level, 'info');
-  const state = await expectMessage(watcherA, (msg) => msg.type === 'server.gameState' && msg.payload.state.turnNumber === initial.turnNumber + 1);
+  const state = await expectMessage(watcherTurn, (msg) => msg.type === 'server.gameState' && msg.payload.state.turnNumber === initial.turnNumber + 1);
   assert.notEqual(state.payload.state.turnPlayerId, initial.turnPlayerId);
   assert.ok(room.game.tickTimer && room.game.turnTimer, 'los timers siguen activos');
   const nextRemaining = room.game.turnDeadline - Date.now();
   assert.ok(nextRemaining > 29000 && nextRemaining <= 30000, `deadline reiniciado inesperado: ${nextRemaining}`);
+});
+
+test('el turno baja a 15 s sin paredes o sin huecos para colocar', { timeout: 10000 }, async (t) => {
+  const ctx = await setup(t);
+  const a = await hello(ctx, 'Ana');
+  const b = await hello(ctx, 'Luis');
+  const code = (await createRoom(a.ws, 'Ana', { size: 8 }, 'create-fast')).roomCode;
+  await joinRoom(b.ws, code, 'Luis', 'join-fast');
+  await startGame(a.ws, 'start-fast');
+  const room = ctx.app.manager.rooms.get(code);
+  const turnId = room.game.engine.state.turnPlayerId;
+  room.game.engine.getPlayer(turnId).wallsLeft = 0;
+  room.scheduleTurnTimers();
+  assert.equal(room.game.turnSeconds, 15);
+  assert.equal(room.getGameState().turnSeconds, 15);
+  const remaining = room.game.turnDeadline - Date.now();
+  assert.ok(remaining > 14000 && remaining <= 15000, `deadline inesperado: ${remaining}`);
+
+  for (const player of room.game.engine.state.players) player.wallsLeft = 10;
+  const size = room.game.engine.state.config.size;
+  for (let y = 0; y < size - 1; y += 1) {
+    for (let x = 0; x < size - 1; x += 1) {
+      room.game.engine.state.walls.push({ orientation: 'H', x, y });
+      room.game.engine.state.walls.push({ orientation: 'V', x, y });
+    }
+  }
+  room.scheduleTurnTimers();
+  assert.equal(room.game.turnSeconds, 15);
+  assert.equal(room.getGameState().turnSeconds, 15);
 });
 
 test('AFK: dos acciones inválidas en turnos distintos convierten en fantasma', { timeout: 10000 }, async (t) => {
@@ -630,40 +667,83 @@ test('rematch vuelve a lobby y conserva la configuración', { timeout: 10000 }, 
   assert.equal(again.payload.status, 'lobby');
 });
 
-test('matchmaking: emparejamiento y cancelación de cola', { timeout: 10000 }, async (t) => {
-  const ctx = await setup(t);
-  const a = await hello(ctx, 'Ana');
-  const b = await hello(ctx, 'Luis');
-  const c = await hello(ctx, 'Cara');
+test('matchmaking: espera a 8 jugadores y empareja en cuanto llegan', { timeout: 10000 }, async (t) => {
+  const ctx = await setup(t, { helloCapacityPerIp: 20, matchDelayMs: 1000 });
+  const players = [];
+  for (let index = 0; index < 8; index += 1) {
+    players.push(await hello(ctx, `Jugador ${index + 1}`));
+  }
+  const watchers = players.map((player) => watch(player.ws));
 
-  const watcherA = watch(a.ws);
-  const watcherB = watch(b.ws);
-  const watcherC = watch(c.ws);
-  send(a.ws, 'client.quickPlay', {}, 'quick-a');
-  const searchingA = await expectMessage(watcherA, (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'quick-a');
-  assert.equal(searchingA.payload.config.maxPlayers, 8);
-  assert.equal(searchingA.payload.config.size, 12);
+  for (let index = 0; index < 7; index += 1) {
+    const requestId = `quick-${index}`;
+    send(players[index].ws, 'client.quickPlay', {}, requestId);
+    await expectMessage(watchers[index], (msg) => msg.type === 'server.matchSearching' && msg.requestId === requestId);
+  }
+  await delay(100);
+  assert.equal(watchers[0].messages.some((message) => message.type === 'server.matchFound'), false);
 
-  send(b.ws, 'client.quickPlay', {}, 'quick-b');
-  const foundA = await expectMessage(watcherA, (msg) => msg.type === 'server.matchFound');
-  const foundB = await expectMessage(watcherB, (msg) => msg.type === 'server.matchFound');
-  assert.deepEqual(foundA.payload.playerIds, [a.playerId, b.playerId]);
-  assert.equal(foundB.payload.roomCode, foundA.payload.roomCode);
-  const startedA = await expectMessage(watcherA, (msg) => msg.type === 'server.gameStarted');
-  const startedB = await expectMessage(watcherB, (msg) => msg.type === 'server.gameStarted');
-  assert.equal(startedA.payload.gameId, startedB.payload.gameId);
+  send(players[7].ws, 'client.quickPlay', {}, 'quick-7');
+  const searchingLast = await expectMessage(watchers[7], (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'quick-7');
+  assert.equal(searchingLast.payload.config.maxPlayers, 8);
+  assert.equal(searchingLast.payload.config.size, 12);
+  assert.equal(searchingLast.payload.queueSize, 8);
 
-  send(c.ws, 'client.quickPlay', {}, 'quick-c');
-  const searchingC = await expectMessage(watcherC, (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'quick-c');
-  assert.equal(searchingC.payload.queueSize, 1);
+  const foundFirst = await expectMessage(watchers[0], (msg) => msg.type === 'server.matchFound', 1000);
+  const foundLast = await expectMessage(watchers[7], (msg) => msg.type === 'server.matchFound', 1000);
+  assert.deepEqual(foundFirst.payload.playerIds, players.map((player) => player.playerId));
+  assert.equal(foundLast.payload.roomCode, foundFirst.payload.roomCode);
+  const startedFirst = await expectMessage(watchers[0], (msg) => msg.type === 'server.gameStarted');
+  const startedLast = await expectMessage(watchers[7], (msg) => msg.type === 'server.gameStarted');
+  assert.equal(startedFirst.payload.gameId, startedLast.payload.gameId);
 
-  send(c.ws, 'client.cancelQuickPlay', {}, 'cancel-c');
-  const cancelled = await expectMessage(watcherC, (msg) => msg.type === 'server.matchCancelled' && msg.requestId === 'cancel-c');
+  const ninth = await hello(ctx, 'Noveno');
+  const watcherNinth = watch(ninth.ws);
+  send(ninth.ws, 'client.quickPlay', {}, 'quick-8');
+  const searchingNinth = await expectMessage(watcherNinth, (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'quick-8');
+  assert.equal(searchingNinth.payload.queueSize, 1);
+
+  send(ninth.ws, 'client.cancelQuickPlay', {}, 'cancel-c');
+  const cancelled = await expectMessage(watcherNinth, (msg) => msg.type === 'server.matchCancelled' && msg.requestId === 'cancel-c');
   assert.equal(cancelled.payload.queueSize, 0);
 
-  send(c.ws, 'client.cancelQuickPlay', {}, 'cancel-again');
-  const missing = await expectMessage(watcherC, (msg) => msg.type === 'server.error' && msg.requestId === 'cancel-again');
+  send(ninth.ws, 'client.cancelQuickPlay', {}, 'cancel-again');
+  const missing = await expectMessage(watcherNinth, (msg) => msg.type === 'server.error' && msg.requestId === 'cancel-again');
   assert.equal(missing.payload.code, 'NOT_IN_QUEUE');
+});
+
+test('matchmaking: arranca con 4 tras 30 s si no llegan a 8', { timeout: 10000 }, async (t) => {
+  const ctx = await setup(t, { matchDelayMs: 120 });
+  const players = [];
+  for (let index = 0; index < 4; index += 1) {
+    players.push(await hello(ctx, `Timer ${index + 1}`));
+  }
+  const watchers = players.map((player) => watch(player.ws));
+
+  send(players[0].ws, 'client.quickPlay', {}, 'timer-0');
+  await expectMessage(watchers[0], (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'timer-0');
+  send(players[1].ws, 'client.quickPlay', {}, 'timer-1');
+  await expectMessage(watchers[1], (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'timer-1');
+  await delay(180);
+  assert.equal(watchers[0].messages.some((message) => message.type === 'server.matchFound'), false);
+
+  send(players[2].ws, 'client.quickPlay', {}, 'timer-2');
+  await expectMessage(watchers[2], (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'timer-2');
+  await delay(150);
+  assert.equal(watchers[0].messages.some((message) => message.type === 'server.matchFound'), false);
+
+  send(players[3].ws, 'client.quickPlay', {}, 'timer-3');
+  await expectMessage(watchers[3], (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'timer-3');
+  await delay(40);
+  assert.equal(watchers[0].messages.some((message) => message.type === 'server.matchFound'), false);
+
+  const foundFirst = await expectMessage(watchers[0], (msg) => msg.type === 'server.matchFound', 2000);
+  const foundLast = await expectMessage(watchers[3], (msg) => msg.type === 'server.matchFound', 2000);
+  assert.deepEqual(foundFirst.payload.playerIds, players.map((player) => player.playerId));
+  assert.equal(foundLast.payload.roomCode, foundFirst.payload.roomCode);
+  const startedFirst = await expectMessage(watchers[0], (msg) => msg.type === 'server.gameStarted');
+  const startedLast = await expectMessage(watchers[3], (msg) => msg.type === 'server.gameStarted');
+  assert.equal(startedFirst.payload.gameId, startedLast.payload.gameId);
 });
 
 test('rate limiting: token bucket, violaciones y fábricas reutilizables', () => {

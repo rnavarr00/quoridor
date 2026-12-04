@@ -7,6 +7,10 @@ import {
   wallsCross,
   mulberry32,
   generateSpawnsAndGoals,
+  centralSideCells,
+  centralSquareBounds,
+  perimeterRingCells,
+  perimeterSpawnCells,
   sampleWithoutReplacement,
   goalDistance,
   DEFAULT_MAX_ATTEMPTS,
@@ -14,6 +18,7 @@ import {
   SPAWN_MODES,
   manhattan,
   cellKey,
+  validateConfig,
   PLAYER_COLORS as CORE_PLAYER_COLORS,
 } from '../src/core/index.js';
 import { colorHex, colorVar, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../public/js/state.js';
@@ -290,6 +295,8 @@ test('generación de spawns invariantes en todos los tamaños y modos', () => {
         assert.equal(result.meta.relaxed, result.meta.goalDistance !== goalDistance(size));
         for (let i = 0; i < playerCount; i += 1) {
           assert.equal(manhattan(result.spawns[i], result.goals[i]), result.meta.goalDistance);
+          assert.notEqual(result.goals[i].r, result.spawns[i].r);
+          assert.notEqual(result.goals[i].c, result.spawns[i].c);
           if (mode === 'perimeter') {
             const cell = result.spawns[i];
             const border = cell.r === 0 || cell.c === 0 || cell.r === size - 1 || cell.c === size - 1;
@@ -297,15 +304,81 @@ test('generación de spawns invariantes en todos los tamaños y modos', () => {
             assert.ok(border && !corner);
           }
           if (mode === 'central') {
-            const lo = Math.floor(size * 0.25);
-            const hi = Math.ceil(size * 0.75) - 1;
-            assert.ok(result.spawns[i].r >= lo && result.spawns[i].r <= hi);
-            assert.ok(result.spawns[i].c >= lo && result.spawns[i].c <= hi);
+            const sideCells = new Set(centralSideCells(size).map(cellKey));
+            assert.ok(sideCells.has(cellKey(result.spawns[i])));
           }
         }
       }
     }
   }
+});
+
+test('central usa las posiciones 2 y 4 de cada lado del cuadrado central', () => {
+  for (let size = 8; size <= 16; size += 1) {
+    const { lo, hi, side } = centralSquareBounds(size);
+    const cells = centralSideCells(size);
+    const keys = cells.map(cellKey);
+    const expected = [lo + 1, lo + side - 2];
+    assert.equal(side, size % 2 === 0 ? 4 : 5);
+    assert.equal(hi - lo, side - 1);
+    assert.equal(keys.length, 8);
+    assert.equal(new Set(keys).size, 8);
+    assert.deepEqual(
+      cells.filter((cell) => cell.r === lo).map((cell) => cell.c).sort((a, b) => a - b),
+      expected,
+    );
+    assert.deepEqual(
+      cells.filter((cell) => cell.r === hi).map((cell) => cell.c).sort((a, b) => a - b),
+      expected,
+    );
+    assert.deepEqual(
+      cells.filter((cell) => cell.c === lo).map((cell) => cell.r).sort((a, b) => a - b),
+      expected,
+    );
+    assert.deepEqual(
+      cells.filter((cell) => cell.c === hi).map((cell) => cell.r).sort((a, b) => a - b),
+      expected,
+    );
+    assert.ok(cells.every((cell) => cell.r >= lo && cell.r <= hi && cell.c >= lo && cell.c <= hi));
+  }
+});
+
+test('perimeter reparte los spawns de forma uniforme por el anillo de borde', () => {
+  for (let size = 8; size <= 16; size += 1) {
+    const ring = perimeterRingCells(size);
+    const ringIndex = new Map(ring.map((cell, index) => [cellKey(cell), index]));
+    assert.equal(ring.length, 4 * (size - 2));
+    for (let count = 2; count <= 8; count += 1) {
+      const cells = perimeterSpawnCells(size, count, mulberry32(size * 100 + count));
+      const indices = cells.map((cell) => ringIndex.get(cellKey(cell)));
+      assert.equal(indices.length, count);
+      assert.equal(new Set(indices).size, count);
+      const gaps = indices.map((index, i) => (
+        indices[(i + 1) % count] - index + ring.length
+      ) % ring.length);
+      assert.ok(gaps.every((gap) => gap >= Math.floor(ring.length / count)));
+      assert.ok(gaps.every((gap) => gap <= Math.ceil(ring.length / count)));
+      assert.ok(Math.max(...gaps) - Math.min(...gaps) <= 1);
+    }
+  }
+});
+
+test('perimeter valida el número de spawns contra el anillo', () => {
+  const rng = mulberry32(1);
+  assert.throws(() => perimeterSpawnCells(8, -1, rng), /INSUFFICIENT_CANDIDATES/);
+  assert.throws(() => perimeterSpawnCells(8, 1.5, rng), /INSUFFICIENT_CANDIDATES/);
+  assert.throws(
+    () => perimeterSpawnCells(8, perimeterRingCells(8).length + 1, rng),
+    /INSUFFICIENT_CANDIDATES/,
+  );
+  assert.deepEqual(perimeterSpawnCells(8, 0, rng), []);
+});
+
+test('spawns centrales deterministas con la misma semilla', () => {
+  const options = { size: 12, playerCount: 8, mode: 'central', seed: 123 };
+  const first = generateSpawnsAndGoals({ ...options, rng: mulberry32(123) });
+  const second = generateSpawnsAndGoals({ ...options, rng: mulberry32(123) });
+  assert.deepEqual(first, second);
 });
 
 test('spawns deterministas con la misma semilla', () => {
@@ -347,6 +420,35 @@ test('metas repartidas por el tablero en generaciones con semillas distintas', (
   assert.ok(Math.max(...rows) < total * 0.4, `sesgo vertical: ${rows}`);
   assert.ok(Object.values(sides).every((count) => count > 0), JSON.stringify(sides));
   assert.ok(sides.interior > total * 0.25, JSON.stringify(sides));
+});
+
+test('las metas no comparten fila ni columna con su spawn', () => {
+  for (let size = 8; size <= 16; size += 1) {
+    for (const mode of SPAWN_MODES) {
+      for (let playerCount = 2; playerCount <= 8; playerCount += 1) {
+        const seed = size * 100000 + playerCount * 100 + mode.length * 7;
+        const result = generateSpawnsAndGoals({
+          size,
+          playerCount,
+          mode,
+          rng: mulberry32(seed),
+          seed,
+        });
+        for (let i = 0; i < playerCount; i += 1) {
+          assert.notEqual(
+            result.goals[i].r,
+            result.spawns[i].r,
+            `meta en la misma fila (${mode}, size ${size}, ${playerCount} jugadores, índice ${i})`,
+          );
+          assert.notEqual(
+            result.goals[i].c,
+            result.spawns[i].c,
+            `meta en la misma columna (${mode}, size ${size}, ${playerCount} jugadores, índice ${i})`,
+          );
+        }
+      }
+    }
+  }
 });
 
 test('errores de configuración del generador', () => {
@@ -409,6 +511,39 @@ test('getDistances calcula la distancia BFS con paredes', () => {
   assert.deepEqual(engine.getDistances(), [
     { id: 'a', distance: null },
     { id: 'b', distance: 1 },
+  ]);
+});
+
+test('hasAnyWallPlacement y turnSecondsFor reducen el turno a 15 s', () => {
+  const engine = engineWith(twoPlayers());
+  assert.equal(engine.hasAnyWallPlacement(), true);
+  assert.equal(engine.turnSecondsFor('a'), 30);
+  assert.equal(engine.turnSecondsFor('b'), 30);
+  engine.getPlayer('a').wallsLeft = 0;
+  assert.equal(engine.turnSecondsFor('a'), 15);
+  assert.equal(engine.turnSecondsFor('b'), 30);
+  engine.getPlayer('a').wallsLeft = 10;
+  const size = engine.state.config.size;
+  for (let y = 0; y < size - 1; y += 1) {
+    for (let x = 0; x < size - 1; x += 1) {
+      engine.state.walls.push({ orientation: 'H', x, y });
+      engine.state.walls.push({ orientation: 'V', x, y });
+    }
+  }
+  assert.equal(engine.hasAnyWallPlacement(), false);
+  assert.equal(engine.turnSecondsFor('a'), 15);
+  assert.equal(engine.turnSecondsFor('b'), 15);
+  assert.equal(engine.turnSecondsFor('missing'), 30);
+});
+
+test('getDistances ignora fichas y saltos intermedios', () => {
+  const engine = engineWith([
+    { id: 'a', spawn: { r: 0, c: 0 }, goal: { r: 0, c: 2 } },
+    { id: 'b', spawn: { r: 0, c: 1 }, goal: { r: 7, c: 7 } },
+  ]);
+  assert.deepEqual(engine.getDistances(), [
+    { id: 'a', distance: 2 },
+    { id: 'b', distance: 13 },
   ]);
 });
 
@@ -495,26 +630,74 @@ test('presupuestos por defecto y normalización sin INVALID_ATTEMPTS', () => {
   assert.deepEqual(base, normalized);
 });
 
-test('paleta de jugadores ofrece 20 colores coherentes y accesibles', () => {
+test('la configuración exige al menos una pared por jugador', () => {
+  const base = {
+    size: 9,
+    maxPlayers: 2,
+    wallsPerPlayer: 1,
+    spawnMode: 'random',
+    turnSeconds: 30,
+  };
+  assert.equal(validateConfig(base).ok, true);
+  const result = validateConfig({ ...base, wallsPerPlayer: 0 });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'INVALID_CONFIG');
+  assert.match(result.message, /entre 1 y 20/);
+});
+
+test('paleta de jugadores ofrece 8 colores diferenciados y accesibles', () => {
+  const linear = (hex) => [1, 3, 5].map((start) => {
+    const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  });
   const luminance = (hex) => {
-    const channels = [1, 3, 5].map((start) => {
-      const value = parseInt(hex.slice(start, start + 2), 16) / 255;
-      return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    const [r, g, b] = linear(hex);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const toLab = (hex) => {
+    const [r, g, b] = linear(hex);
+    const x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047;
+    const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    const z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883;
+    const f = (value) => (value > 0.008856 ? Math.cbrt(value) : 7.787 * value + 16 / 116);
+    return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
   };
 
-  assert.equal(PLAYER_COLORS.length, 20);
-  assert.equal(PLAYER_COLOR_NAMES.length, PLAYER_COLORS.length);
+  assert.equal(PLAYER_COLORS.length, 8);
+  assert.deepEqual(PLAYER_COLOR_NAMES, [
+    'Rojo',
+    'Azul claro',
+    'Azul oscuro',
+    'Rosa',
+    'Naranja',
+    'Amarillo',
+    'Verde claro',
+    'Verde oscuro',
+  ]);
   assert.equal(CORE_PLAYER_COLORS.length, PLAYER_COLORS.length);
+  const contrast = (hex, other) => {
+    const l1 = luminance(hex);
+    const l2 = luminance(other);
+    const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
+    return (hi + 0.05) / (lo + 0.05);
+  };
   for (const [index, hex] of PLAYER_COLORS.entries()) {
     assert.match(hex, /^#[0-9A-F]{6}$/);
     assert.equal(CORE_PLAYER_COLORS[index].hex, hex);
-    assert.ok(1.05 / (luminance(hex) + 0.05) >= 4.5, `${hex} no alcanza contraste 4.5:1`);
+    assert.equal(CORE_PLAYER_COLORS[index].name, PLAYER_COLOR_NAMES[index]);
+    assert.ok(Math.max(contrast(hex, '#FFFFFF'), contrast(hex, '#000000')) >= 4.5, `${hex} no alcanza contraste 4.5:1`);
+  }
+  for (let first = 0; first < PLAYER_COLORS.length; first += 1) {
+    for (let second = first + 1; second < PLAYER_COLORS.length; second += 1) {
+      const a = toLab(PLAYER_COLORS[first]);
+      const b = toLab(PLAYER_COLORS[second]);
+      const distance = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+      assert.ok(distance >= 20, `${PLAYER_COLORS[first]} y ${PLAYER_COLORS[second]} son demasiado parecidos (${distance.toFixed(1)})`);
+    }
   }
   assert.equal(colorVar(0), 'var(--color-player-0)');
-  assert.equal(colorVar(19), 'var(--color-player-19)');
-  assert.equal(colorHex(19), PLAYER_COLORS[19]);
-  assert.equal(colorVar(20), 'var(--color-player-0)');
+  assert.equal(colorVar(7), 'var(--color-player-7)');
+  assert.equal(colorHex(7), PLAYER_COLORS[7]);
+  assert.equal(colorVar(8), 'var(--color-player-0)');
   assert.equal(colorHex(-1), PLAYER_COLORS[0]);
 });

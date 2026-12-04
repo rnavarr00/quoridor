@@ -1,0 +1,115 @@
+{
+  "version": 1,
+  "phrases": [
+    {
+      "id": "queue-01",
+      "category": "queue",
+      "text": "La cola casual busca hasta 8 jugadores."
+    },
+    {
+      "id": "queue-02",
+      "category": "queue",
+      "text": "Con 4 a 7 jugadores, la partida empieza tras 30 segundos."
+    },
+    {
+      "id": "queue-03",
+      "category": "queue",
+      "text": "Si llega el octavo jugador, la partida empieza al instante."
+    },
+    {
+      "id": "queue-04",
+      "category": "queue",
+      "text": "Puedes cancelar la búsqueda cuando quieras."
+    },
+    {
+      "id": "queue-05",
+      "category": "queue",
+      "text": "Si cancelas, tu puesto se libera para otros jugadores."
+    },
+    {
+      "id": "tip-01",
+      "category": "tip",
+      "text": "Administra tus paredes: no se recuperan."
+    },
+    {
+      "id": "tip-02",
+      "category": "tip",
+      "text": "No gastes todas tus paredes al principio."
+    },
+    {
+      "id": "tip-03",
+      "category": "tip",
+      "text": "Una pared bien colocada puede frenar a varios rivales."
+    },
+    {
+      "id": "tip-04",
+      "category": "tip",
+      "text": "Antes de colocar una pared, revisa que no cierre ningún camino."
+    },
+    {
+      "id": "tip-05",
+      "category": "tip",
+      "text": "Los fantasmas no bloquean: puedes pasar por su casilla."
+    },
+    {
+      "id": "tip-06",
+      "category": "tip",
+      "text": "Las fichas conectadas sin paredes comparten movimientos."
+    },
+    {
+      "id": "tip-07",
+      "category": "tip",
+      "text": "Si te quedas sin paredes, tus turnos bajan a 15 segundos."
+    },
+    {
+      "id": "tip-08",
+      "category": "tip",
+      "text": "No dejes pasar el tiempo: el servidor moverá por ti."
+    },
+    {
+      "id": "rule-01",
+      "category": "rule",
+      "text": "En cada turno puedes mover una ficha o colocar una pared."
+    },
+    {
+      "id": "rule-02",
+      "category": "rule",
+      "text": "Ganas al llegar a tu meta propia."
+    },
+    {
+      "id": "rule-03",
+      "category": "rule",
+      "text": "Pisar la meta de otro no te da la victoria."
+    },
+    {
+      "id": "rule-04",
+      "category": "rule",
+      "text": "Si pisas una meta ajena, tu siguiente turno debe ser un movimiento."
+    },
+    {
+      "id": "rule-05",
+      "category": "rule",
+      "text": "Mientras estás en una meta ajena no puedes colocar paredes."
+    },
+    {
+      "id": "rule-06",
+      "category": "rule",
+      "text": "No puedes encerrar por completo a un jugador activo."
+    },
+    {
+      "id": "rule-07",
+      "category": "rule",
+      "text": "Los jugadores desconectados se convierten en fantasmas."
+    },
+    {
+      "id": "rule-08",
+      "category": "rule",
+      "text": "El orden de turno sigue el orden de los colores."
+    },
+    {
+      "id": "rule-09",
+      "category": "rule",
+      "text": "Dos acciones inválidas en turnos distintos te convierten en fantasma."
+    }
+  ]
+}

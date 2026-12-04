@@ -18,6 +18,7 @@ import {
   parseEnvelope,
   send,
   sendError,
+  validateColorPreferences,
   validatePingPayload,
 } from './protocol.js';
 
@@ -169,7 +170,7 @@ function createRequestHandler() {
 
 export function createServer(options = {}) {
   const manager = new RoomManager();
-  const matchmaking = new Matchmaking(manager);
+  const matchmaking = new Matchmaking(manager, { matchDelayMs: options.matchDelayMs });
   manager.setMatchmaking(matchmaking);
 
   const configuredOrigins = Array.isArray(options.allowedOrigins)
@@ -178,7 +179,10 @@ export function createServer(options = {}) {
       ? [options.allowedOrigins]
       : [];
   const allowedOrigins = new Set(configuredOrigins.map(normalizeOrigin).filter(Boolean));
-  const ipLimiters = createIpLimiters({ maxConnections: options.maxConnectionsPerIp });
+  const ipLimiters = createIpLimiters({
+    maxConnections: options.maxConnectionsPerIp,
+    helloCapacity: options.helloCapacityPerIp,
+  });
 
   const httpServer = http.createServer(createRequestHandler());
   const wss = new WebSocketServer({ noServer: true, maxPayload: HARD_MESSAGE_LIMIT_BYTES });
@@ -256,12 +260,14 @@ export function createServer(options = {}) {
 
     switch (type) {
       case 'client.createRoom': {
-        const room = manager.createRoom(session, payload.config, payload.alias);
+        const colorPreferences = validateColorPreferences(payload);
+        const room = manager.createRoom(session, payload.config, payload.alias, colorPreferences);
         send(session.socket, 'server.roomCreated', room.getLobbySnapshot(), requestId);
         break;
       }
       case 'client.joinRoom': {
-        const room = manager.joinRoom(session, payload.code, payload.alias);
+        const colorPreferences = validateColorPreferences(payload);
+        const room = manager.joinRoom(session, payload.code, payload.alias, colorPreferences);
         send(session.socket, 'server.roomJoined', room.getLobbySnapshot(), requestId);
         room.broadcastExcept(session.playerId, 'server.roomUpdate', room.getLobbySnapshot());
         break;
@@ -305,7 +311,8 @@ export function createServer(options = {}) {
         break;
       }
       case 'client.quickPlay': {
-        matchmaking.quickPlay(session, requestId);
+        const colorPreferences = validateColorPreferences(payload);
+        matchmaking.quickPlay(session, requestId, colorPreferences);
         break;
       }
       case 'client.cancelQuickPlay': {

@@ -3,6 +3,8 @@ export const STORAGE_KEYS = Object.freeze({
   sessionToken: 'quoridor.sessionToken',
   alias: 'quoridor.alias',
   prefs: 'quoridor.prefs',
+  favoriteColor: 'quoridor.favoriteColor',
+  altColor: 'quoridor.altColor',
 });
 
 export const SCREENS = Object.freeze([
@@ -18,7 +20,7 @@ export const SCREENS = Object.freeze([
 export const LIMITS = Object.freeze({
   size: { min: 8, max: 16 },
   players: { min: 2, max: 8 },
-  walls: { min: 0, max: 20 },
+  walls: { min: 1, max: 20 },
   alias: { min: 2, max: 16 },
   codeLength: 6,
 });
@@ -67,48 +69,24 @@ export const GOAL_SIDE_LABELS = Object.freeze({
 
 export const PLAYER_COLOR_NAMES = Object.freeze([
   'Rojo',
-  'Azul',
-  'Verde',
-  'Ámbar',
-  'Violeta',
-  'Naranja',
-  'Teal',
+  'Azul claro',
+  'Azul oscuro',
   'Rosa',
-  'Indigo',
-  'Fucsia',
-  'Cian',
-  'Lima',
-  'Mostaza',
-  'Esmeralda',
-  'Celeste',
-  'Púrpura',
-  'Marrón',
-  'Pizarra',
-  'Granate',
-  'Oliva',
+  'Naranja',
+  'Amarillo',
+  'Verde claro',
+  'Verde oscuro',
 ]);
 
 export const PLAYER_COLORS = Object.freeze([
-  '#B91C1C',
-  '#1D4ED8',
-  '#166534',
-  '#A16207',
-  '#6D28D9',
-  '#C2410C',
-  '#0F766E',
-  '#9D174D',
-  '#4338CA',
-  '#A21CAF',
-  '#0E7490',
-  '#4D7C0F',
-  '#854D0E',
-  '#047857',
-  '#0369A1',
-  '#7E22CE',
-  '#78350F',
-  '#334155',
-  '#831843',
-  '#3F6212',
+  '#990303',
+  '#3B9FD4',
+  '#1E3A8A',
+  '#D93579',
+  '#EA7617',
+  '#C9D128',
+  '#30DD70',
+  '#064E3B',
 ]);
 
 const MAX_COLOR_INDEX = PLAYER_COLORS.length - 1;
@@ -319,8 +297,10 @@ export function loadIdentity() {
   const aliasResult = validateAlias(readString(STORAGE_KEYS.alias));
   const alias = aliasResult.ok ? aliasResult.value : '';
   if (!alias) removeKey(STORAGE_KEYS.alias);
+  const colors = loadColorPreferences();
+  saveColorPreferences(colors);
 
-  return { playerId, sessionToken, alias };
+  return { playerId, sessionToken, alias, ...colors };
 }
 
 export function clearIdentity() {
@@ -328,20 +308,61 @@ export function clearIdentity() {
   removeKey(STORAGE_KEYS.sessionToken);
 }
 
+export function sanitizeColorIndex(value, fallback = null) {
+  const number = Number(value);
+  if (!Number.isInteger(number) || number < 0 || number > MAX_COLOR_INDEX) return fallback;
+  return number;
+}
+
+export function loadColorPreferences() {
+  const prefs = readJSON(STORAGE_KEYS.prefs, {});
+  const favoriteColorIndex = sanitizeColorIndex(prefs?.favoriteColorIndex, sanitizeColorIndex(readString(STORAGE_KEYS.favoriteColor), 0));
+  let altColorIndex = sanitizeColorIndex(prefs?.altColorIndex, sanitizeColorIndex(readString(STORAGE_KEYS.altColor), 1));
+  if (altColorIndex === favoriteColorIndex) {
+    altColorIndex = Array.from({ length: PLAYER_COLORS.length }, (_, index) => index)
+      .find((index) => index !== favoriteColorIndex) ?? 0;
+  }
+  return { favoriteColorIndex, altColorIndex };
+}
+
+export function saveColorPreferences(prefs) {
+  const current = readJSON(STORAGE_KEYS.prefs, {});
+  const favoriteColorIndex = sanitizeColorIndex(prefs?.favoriteColorIndex, 0) ?? 0;
+  let altColorIndex = sanitizeColorIndex(prefs?.altColorIndex, 1) ?? 1;
+  if (altColorIndex === favoriteColorIndex) {
+    altColorIndex = Array.from({ length: PLAYER_COLORS.length }, (_, index) => index)
+      .find((index) => index !== favoriteColorIndex) ?? 0;
+  }
+  writeJSON(STORAGE_KEYS.prefs, {
+    ...(current && typeof current === 'object' ? current : {}),
+    favoriteColorIndex,
+    altColorIndex,
+  });
+  writeString(STORAGE_KEYS.favoriteColor, String(favoriteColorIndex));
+  writeString(STORAGE_KEYS.altColor, String(altColorIndex));
+  return { favoriteColorIndex, altColorIndex };
+}
+
 export function loadPrefs() {
   const prefs = readJSON(STORAGE_KEYS.prefs, {});
+  const colors = loadColorPreferences();
   return {
     patterns: Boolean(prefs && prefs.patterns),
     highContrast: Boolean(prefs && prefs.highContrast),
     darkMode: Boolean(prefs && prefs.darkMode),
+    ...colors,
   };
 }
 
 export function savePrefs(prefs) {
+  const current = readJSON(STORAGE_KEYS.prefs, {});
+  const colors = saveColorPreferences(prefs);
   writeJSON(STORAGE_KEYS.prefs, {
+    ...(current && typeof current === 'object' ? current : {}),
     patterns: Boolean(prefs.patterns),
     highContrast: Boolean(prefs.highContrast),
     darkMode: Boolean(prefs.darkMode),
+    ...colors,
   });
 }
 

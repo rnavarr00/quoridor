@@ -25,35 +25,25 @@ export const CASUAL_CONFIG = Object.freeze({
 export const LIMITS = Object.freeze({
   size: { min: 8, max: 16 },
   players: { min: 2, max: 8 },
-  walls: { min: 0, max: 20 },
+  walls: { min: 1, max: 20 },
   turnSeconds: 30,
 });
+
+export const FAST_TURN_SECONDS = 15;
 
 export const SPAWN_MODES = Object.freeze(['random', 'central', 'perimeter']);
 
 export const ORIENTATIONS = Object.freeze(['H', 'V']);
 
 export const PLAYER_COLORS = Object.freeze([
-  { name: 'Rojo', hex: '#B91C1C', soft: '#FCA5A5', dark: '#7F1D1D' },
-  { name: 'Azul', hex: '#1D4ED8', soft: '#93C5FD', dark: '#1E3A8A' },
-  { name: 'Verde', hex: '#166534', soft: '#86EFAC', dark: '#14532D' },
-  { name: 'Ámbar', hex: '#A16207', soft: '#FDE68A', dark: '#713F12' },
-  { name: 'Violeta', hex: '#6D28D9', soft: '#C4B5FD', dark: '#4C1D95' },
-  { name: 'Naranja', hex: '#C2410C', soft: '#FDBA74', dark: '#7C2D12' },
-  { name: 'Teal', hex: '#0F766E', soft: '#99F6E4', dark: '#115E59' },
-  { name: 'Rosa', hex: '#9D174D', soft: '#F9A8D4', dark: '#831843' },
-  { name: 'Indigo', hex: '#4338CA', soft: '#A5B4FC', dark: '#312E81' },
-  { name: 'Fucsia', hex: '#A21CAF', soft: '#F0ABFC', dark: '#701A75' },
-  { name: 'Cian', hex: '#0E7490', soft: '#67E8F9', dark: '#164E63' },
-  { name: 'Lima', hex: '#4D7C0F', soft: '#BEF264', dark: '#365314' },
-  { name: 'Mostaza', hex: '#854D0E', soft: '#FDE047', dark: '#713F12' },
-  { name: 'Esmeralda', hex: '#047857', soft: '#6EE7B7', dark: '#065F46' },
-  { name: 'Celeste', hex: '#0369A1', soft: '#7DD3FC', dark: '#0C4A6E' },
-  { name: 'Púrpura', hex: '#7E22CE', soft: '#D8B4FE', dark: '#581C87' },
-  { name: 'Marrón', hex: '#78350F', soft: '#FCD34D', dark: '#451A03' },
-  { name: 'Pizarra', hex: '#334155', soft: '#CBD5E1', dark: '#0F172A' },
-  { name: 'Granate', hex: '#831843', soft: '#F9A8D4', dark: '#500724' },
-  { name: 'Oliva', hex: '#3F6212', soft: '#D9F99D', dark: '#1A2E05' },
+  { name: 'Rojo', hex: '#990303', soft: '#FCA5A5', dark: '#7F1D1D' },
+  { name: 'Azul claro', hex: '#3B9FD4', soft: '#BAE6FD', dark: '#1D6F96' },
+  { name: 'Azul oscuro', hex: '#1E3A8A', soft: '#93C5FD', dark: '#172554' },
+  { name: 'Rosa', hex: '#D93579', soft: '#F9A8D4', dark: '#9D174D' },
+  { name: 'Naranja', hex: '#EA7617', soft: '#FDBA74', dark: '#9A3412' },
+  { name: 'Amarillo', hex: '#C9D128', soft: '#FEF08A', dark: '#854D0E' },
+  { name: 'Verde claro', hex: '#30DD70', soft: '#86EFAC', dark: '#166534' },
+  { name: 'Verde oscuro', hex: '#064E3B', soft: '#6EE7B7', dark: '#022C22' },
 ]);
 
 export const ENGINE_ERRORS = Object.freeze([

@@ -285,6 +285,7 @@ export class BoardRenderer {
     }
     this.view = view;
     this.normalized = normalized;
+    this.el.style.setProperty('--turn-color', this.colorForPlayer(normalized.turnPlayerId));
     this.myId = options.myId || this.myId;
     this.canAct = options.canAct !== false;
     this.pending = Boolean(options.pending);

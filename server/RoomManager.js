@@ -138,7 +138,7 @@ export class RoomManager {
     return { session, resumed: false, room: null, status: null };
   }
 
-  createRoom(session, configInput, aliasInput) {
+  createRoom(session, configInput, aliasInput, colorPreferences = null) {
     this.assertSessionFree(session);
     if (this.rooms.size >= MAX_ROOMS) {
       throw new ProtocolError('ROOM_CODE_EXHAUSTED', 'Se alcanzó el límite de salas activas.');
@@ -157,11 +157,11 @@ export class RoomManager {
     const room = new Room(code, checked.config, this);
     this.rooms.set(code, room);
     this.expiredRooms.delete(code);
-    room.addPlayer(session, alias);
+    room.addPlayer(session, alias, colorPreferences || {});
     return room;
   }
 
-  joinRoom(session, codeInput, aliasInput) {
+  joinRoom(session, codeInput, aliasInput, colorPreferences = null) {
     this.assertSessionFree(session);
 
     const code = normalizeRoomCode(codeInput);
@@ -179,7 +179,7 @@ export class RoomManager {
     if (!alias) throw new ProtocolError('INVALID_ALIAS');
     if (room.players.size >= room.config.maxPlayers) throw new ProtocolError('ROOM_FULL');
 
-    room.addPlayer(session, alias);
+    room.addPlayer(session, alias, colorPreferences || {});
     this.clearSessionExpiry(session);
     return room;
   }
@@ -197,7 +197,10 @@ export class RoomManager {
       const session = this.sessions.get(entry.playerId);
       if (!session || session.roomCode) continue;
       const alias = validateAlias(session.alias || 'Jugador') || 'Jugador';
-      room.addPlayer(session, alias);
+      room.addPlayer(session, alias, {
+        favoriteColorIndex: entry.favoriteColorIndex,
+        altColorIndex: entry.altColorIndex,
+      });
     }
     return room;
   }
@@ -327,6 +330,7 @@ export class RoomManager {
       clearInterval(this.maintenanceTimer);
       this.maintenanceTimer = null;
     }
+    if (this.matchmaking) this.matchmaking.destroy();
     for (const session of this.sessions.values()) this.clearSessionExpiry(session);
     for (const code of [...this.rooms.keys()]) this.deleteRoom(code);
     this.expiredRooms.clear();

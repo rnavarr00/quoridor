@@ -57,20 +57,67 @@ export class RandomSpawnStrategy {
   }
 }
 
+export function centralSquareBounds(size) {
+  const side = size % 2 === 0 ? 4 : 5;
+  const lo = Math.floor((size - side) / 2);
+  return { lo, hi: lo + side - 1, side };
+}
+
+export function centralSideCells(size) {
+  const { lo, hi, side } = centralSquareBounds(size);
+  const first = 1;
+  const second = side - 2;
+  return [
+    { r: lo, c: lo + first },
+    { r: lo, c: lo + second },
+    { r: lo + first, c: hi },
+    { r: lo + second, c: hi },
+    { r: hi, c: lo + second },
+    { r: hi, c: lo + first },
+    { r: lo + second, c: lo },
+    { r: lo + first, c: lo },
+  ];
+}
+
 export class CentralSpawnStrategy {
   constructor() {
     this.mode = 'central';
   }
 
   generateCandidates(size, count, rng) {
-    const lo = Math.floor(size * 0.25);
-    const hi = Math.ceil(size * 0.75) - 1;
-    const candidates = [];
-    for (let r = lo; r <= hi; r += 1) {
-      for (let c = lo; c <= hi; c += 1) candidates.push({ r, c });
-    }
-    return sampleWithoutReplacement(candidates, count, rng);
+    return sampleWithoutReplacement(centralSideCells(size), count, rng);
   }
+}
+
+export function perimeterRingCells(size) {
+  const cells = [];
+  for (let c = 1; c <= size - 2; c += 1) cells.push({ r: 0, c });
+  for (let r = 1; r <= size - 2; r += 1) cells.push({ r, c: size - 1 });
+  for (let c = size - 2; c >= 1; c -= 1) cells.push({ r: size - 1, c });
+  for (let r = size - 2; r >= 1; r -= 1) cells.push({ r, c: 0 });
+  return cells;
+}
+
+export function perimeterSpawnCells(size, count, rng = Math.random) {
+  const ring = perimeterRingCells(size);
+  if (!Number.isInteger(count) || count < 0) {
+    throw new SpawnGenerationError('INSUFFICIENT_CANDIDATES', { count });
+  }
+  if (count > ring.length) {
+    throw new SpawnGenerationError('INSUFFICIENT_CANDIDATES', {
+      requested: count,
+      available: ring.length,
+    });
+  }
+  if (count === 0) return [];
+
+  const offset = Math.min(ring.length - 1, Math.floor(rng() * ring.length));
+  const spawns = [];
+  for (let i = 0; i < count; i += 1) {
+    const index = (offset + Math.round((i * ring.length) / count)) % ring.length;
+    spawns.push(ring[index]);
+  }
+  return spawns;
 }
 
 export class PerimeterSpawnStrategy {
@@ -79,15 +126,7 @@ export class PerimeterSpawnStrategy {
   }
 
   generateCandidates(size, count, rng) {
-    const candidates = [];
-    for (let r = 0; r < size; r += 1) {
-      for (let c = 0; c < size; c += 1) {
-        const onBorder = r === 0 || c === 0 || r === size - 1 || c === size - 1;
-        const corner = (r === 0 || r === size - 1) && (c === 0 || c === size - 1);
-        if (onBorder && !corner) candidates.push({ r, c });
-      }
-    }
-    return sampleWithoutReplacement(candidates, count, rng);
+    return perimeterSpawnCells(size, count, rng);
   }
 }
 
@@ -129,6 +168,7 @@ function candidatesAtDistance(spawn, distance, size, spawnSet) {
     for (let c = 0; c < size; c += 1) {
       const candidate = { r, c };
       if (!inBounds(candidate, size)) continue;
+      if (candidate.r === spawn.r || candidate.c === spawn.c) continue;
       if (manhattan(spawn, candidate) !== distance) continue;
       if (spawnSet.has(cellKey(candidate))) continue;
       cells.push(candidate);
@@ -235,6 +275,10 @@ export function generateSpawnsAndGoals(options = {}) {
       invariant(goalSet.size === goals.length, 'duplicate goal');
       invariant(![...goalSet].some((key) => spawnSet.has(key)), 'goal collides with spawn');
       invariant(goals.every((goal, index) => manhattan(spawns[index], goal) === distance), 'distance mismatch');
+      invariant(
+        goals.every((goal, index) => goal.r !== spawns[index].r && goal.c !== spawns[index].c),
+        'goal aligned with spawn',
+      );
 
       return {
         spawns,

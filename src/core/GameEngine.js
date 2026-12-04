@@ -1,4 +1,4 @@
-import { DIRECTIONS, SPAWN_MODES } from './constants.js';
+import { DIRECTIONS, FAST_TURN_SECONDS, SPAWN_MODES } from './constants.js';
 import {
   activePlayerAt,
   allActivePlayersHavePath,
@@ -150,12 +150,32 @@ export class GameEngine {
     for (let y = 0; y < size - 1; y += 1) {
       for (let x = 0; x < size - 1; x += 1) {
         for (const orientation of ['H', 'V']) {
-    const wall = { orientation, x, y, playerId };
+          const wall = { orientation, x, y, playerId };
           if (!this.wallError(wall)) placements.push(wall);
         }
       }
     }
     return placements;
+  }
+
+  hasAnyWallPlacement() {
+    const { size } = this.state.config;
+    for (let y = 0; y < size - 1; y += 1) {
+      for (let x = 0; x < size - 1; x += 1) {
+        for (const orientation of ['H', 'V']) {
+          if (!this.wallError({ orientation, x, y })) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  turnSecondsFor(playerId) {
+    const player = this.getPlayer(playerId);
+    if (!player) return this.state.config.turnSeconds;
+    if (player.wallsLeft <= 0) return FAST_TURN_SECONDS;
+    if (!this.hasAnyWallPlacement()) return FAST_TURN_SECONDS;
+    return this.state.config.turnSeconds;
   }
 
   wallError(wall) {

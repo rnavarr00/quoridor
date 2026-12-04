@@ -36,11 +36,11 @@ correspondiente de este documento.
 | `size` | entero `8 .. 16` (default `9`) | §1.3, §1.5 |
 | `playerCount` | entero `2 .. 8` (default `2`) | §1.5 |
 | `wallsPerPlayer` | `10` por defecto | §1.5 |
-| `turnSeconds` | entero fijo `30`; otro valor => `INVALID_CONFIG` | §1.5, §9 |
+| `turnSeconds` | entero fijo `30` como límite base; el servidor puede aplicar 15 s por turno según las paredes | §1.5, §9 |
 | `spawnMode` | `'random' \| 'central' \| 'perimeter'` | §1.5, [`spawns.md`](./spawns.md) |
 | `WALL_CROSS` | H y V con **mismo ancla** `(x, y)`; tabla de colisiones canónica | §7.3 |
 | Fantasma | transitable y excluido del anti-encierro; también lo está `connected === false` | §1.2, §7.4 |
-| Meta | distancia Manhattan `round(0.6 * size)`, clamp `2 .. 2*(size-1)` | [`spawns.md`](./spawns.md) |
+| Meta | distancia Manhattan `round(0.6 * size)`, clamp `2 .. 2*(size-1)`; nunca comparte fila ni columna con su spawn | [`spawns.md`](./spawns.md) |
 | Pathfinding | **BFS obligatorio** para validar caminos; resultado booleano | §8.1 |
 
 ---
@@ -169,9 +169,9 @@ interface GameConfig {
 |---|---|---|
 | `size` | `9` | `8 .. 16` |
 | `playerCount` | `2` | `2 .. 8` |
-| `wallsPerPlayer` | `10` | `0 .. 20` |
+| `wallsPerPlayer` | `10` | `1 .. 20` |
 | `spawnMode` | `'random'` | `'random' | 'central' | 'perimeter'` |
-| `turnSeconds` | `30` | entero, fijo 30; Value distinto => `INVALID_CONFIG` |
+| `turnSeconds` | `30` | entero, fijo 30 como límite base; otro valor => `INVALID_CONFIG` |
 
 Configuración inválida (fuera de rango) produce `INVALID_ACTION` en `createGame` y el motor
 no crea partida. `spawnMode` se resuelve fuera del motor (`spawnResult`); ver §11 y
@@ -635,8 +635,8 @@ Reglas precisas:
 - El **auto-move** de un camper elige, si existe, un movimiento simple legal que **salga** de
   la meta (preferencia). Si no hay salida, elige permanecer (quedarse), generando
   `CAMPING_FORCED hadLegalExit=false`.
-- El servidor temporiza `turnSeconds`; al expirar llama a `autoMove` (ver §9). El motor no
-  cuenta el tiempo.
+- El servidor temporiza el turno (30 s o 15 s según las paredes); al expirar llama a `autoMove`
+  (ver §9). El motor no cuenta el tiempo.
 - El contador `turnsOnGoal` se **reinicia** al volver a entrar (regla 1) y no se usa para
   eliminar jugadores en esta variante; solo es informativo y de presentación.
 
@@ -839,7 +839,8 @@ Comportamiento:
 
 ### 9.3 Timeout (fuera del motor)
 
-El **servidor** temporiza `config.turnSeconds` (por defecto 30 s). Al expirar, invoca
+El **servidor** temporiza el turno: 30 s por defecto y 15 s si el jugador del turno no tiene
+paredes o ya no queda ninguna colocación de pared posible en el tablero. Al expirar, invoca
 `autoMove`. El motor **no** cuenta tiempo, **no** conoce relojes y **no** expira nada por sí solo.
 Un timeout simulado en pruebas equivale a llamar a `autoMove` con un `rng` fijo.
 
@@ -967,7 +968,7 @@ cuando el caso los necesita.
 | 24 | Cruce H/V | existe `H(0,0)` | `placeWall(P,'V',0,0)` | sin cambio | `WALL_CROSS` |
 | 25 | Pared fuera del tablero | — | `placeWall(P,'H',size-1,0)` | sin cambio | `WALL_OUT_OF_BOUNDS` |
 | 26 | Orientación inválida | — | `placeWall(P,'X',0,0)` | sin cambio | `INVALID_ORIENTATION` |
-| 27 | Inventario 0 | `wallsPerPlayer=0` | `placeWall(P,'H',0,0)` | sin cambio | `NO_WALLS_LEFT` |
+| 27 | Inventario agotado | `wallsPerPlayer=1` y pared ya colocada | `placeWall(P,'H',0,0)` | sin cambio | `NO_WALLS_LEFT` |
 | 28 | Jugar tras terminar | partida `finished` | `move(P0,(4,5))` | sin cambio | `GAME_FINISHED` |
 | 29 | Tablero mínimo 8x8 | `size=8` | movimiento y pared válidos | `MOVE`/`WALL_PLACED` | — |
 | 30 | Tablero máximo 16x16 | `size=16` | BFS y movimiento válidos | `MOVE`, `hasPath=true` | — |
@@ -1018,6 +1019,6 @@ Se deben verificar tras cada acción en pruebas de propiedades (fuzzing):
 - [`docs/spawns.md`](./spawns.md): generación de `spawn`/`goal` y el `SpawnResult` que consume
   `createGame` para cada `spawnMode`.
 - [`docs/ui.md`](./ui.md): presentación de celdas, paredes, eventos (`MOVE`, `JUMP`,
-  `WALL_PLACED`, `CAMPING_*`) y temporizador de 30 s.
+  `WALL_PLACED`, `CAMPING_*`), temporizador dinámico (30 s / 15 s) y clasificación final.
 
 > Este documento **no** redefine red, spawns ni UI: solo el contrato lógico del motor puro.
