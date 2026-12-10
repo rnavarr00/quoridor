@@ -366,6 +366,14 @@
           <button id="game-howto" class="icon-button game-help-fab" type="button" aria-label="Cómo jugar" title="Cómo jugar">?</button>
           <button id="players-drawer-toggle" class="button button--secondary button--compact players-fab" type="button" aria-expanded="false" aria-controls="game-aside">Jugadores</button>
           <div id="board-frame" class="board-frame"></div>
+          <div id="wall-mode-controls" class="wall-mode-controls" role="group" aria-label="Tipo de pared">
+            <button id="wall-mode-horizontal" class="wall-mode-button" type="button" aria-label="Colocar pared horizontal" aria-pressed="false" title="Pared horizontal">
+              <span class="wall-mode-button__icon wall-mode-button__icon--h" aria-hidden="true"></span>
+            </button>
+            <button id="wall-mode-vertical" class="wall-mode-button" type="button" aria-label="Colocar pared vertical" aria-pressed="false" title="Pared vertical">
+              <span class="wall-mode-button__icon wall-mode-button__icon--v" aria-hidden="true"></span>
+            </button>
+          </div>
           <div id="game-message" class="game-message" role="status" hidden></div>
         </main>
 

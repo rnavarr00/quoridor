@@ -390,3 +390,11 @@ Los archivos de texto usan finales de lÃ­nea LF.
 - **Tareas derivadas:**
   - [ ] Reiniciar el servidor y verificar con 2 y 4 jugadores que no empieza hasta el cuarto.
   - [ ] Verificar con 8 jugadores que la partida arranca inmediatamente.
+
+## 2026-12-10 - Botones de orientación de pared en móvil
+
+- **Petición:** en la pantalla de partida (local, online y personalizadas), añadir solo en móvil dos botones inferiores sin texto, uno con pared horizontal y otro vertical. El selector de orientación debe mantenerse si el jugador falla o pulsa fuera de una zona válida, y solo debe quitarse al pulsar el otro tipo o una casilla de movimiento.
+- **Solución/respuesta:** se añadió `#wall-mode-controls` con los botones `#wall-mode-horizontal` y `#wall-mode-vertical` dentro de `#game-main`. `BoardRenderer` incorpora `wallMode`, `setWallOrientation()`, `clearWallMode()` y `getActiveWallOrientation()`: en móvil las pistas y anclas solo se activan para la orientación elegida y el modo persiste hasta cambiar de tipo o mover; al terminar la partida se reinicia. Se amplió el área táctil móvil con canales de `clamp(7px, 2vmin, 11px)` y `--wall-touch-radius: 12px`, manteniendo prioridad para las casillas de movimiento legal. `ui.js` sincroniza `aria-pressed`, deshabilita durante acciones pendientes y oculta los controles en pausa/fin. Se actualizó `docs/ui.md`. `npm test` pasa 56/56, `node --check` de `board.js` y `ui.js`, y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil (local, online y personalizada) que los botones H/V colocan la orientación correcta, que fallar mantiene el selector y que mover lo desactiva.
+  - [ ] Verificar en escritorio que los botones no aparecen y que la interacción de pared sigue igual.
