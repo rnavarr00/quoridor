@@ -398,3 +398,18 @@ Los archivos de texto usan finales de lÃ­nea LF.
 - **Tareas derivadas:**
   - [ ] Verificar en móvil (local, online y personalizada) que los botones H/V colocan la orientación correcta, que fallar mantiene el selector y que mover lo desactiva.
   - [ ] Verificar en escritorio que los botones no aparecen y que la interacción de pared sigue igual.
+
+## 2026-12-10 - Pistas de pared completas y botonera móvil mejorada
+
+- **Petición:** mostrar todas las pistas legales de pared en móvil independientemente del botón H/V seleccionado; agrandar la botonera; pintar la pared de los botones con el color de ficha del usuario.
+- **Solución/respuesta:** `refreshWallHints()` ya no filtra por orientación ni por modo activo en móvil, así que siempre se ven las pistas H y V legales (la orientación seleccionada solo limita dónde se puede colocar y captar el toque). La botonera usa `--wall-mode-size: 56px` y ajusta la reserva de espacio del tablero. El icono de pared toma `--player-color`, que `renderGame()` sincroniza con el color real del jugador, también en el estado activo. Documentado en `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil que se ven ambas orientaciones y que solo se coloca la seleccionada.
+  - [ ] Verificar que el color del icono coincide con la ficha del jugador en local y online.
+
+## 2026-12-10 - Sin scroll lateral en móvil
+
+- **Petición:** eliminar el ligero scroll lateral que aparece en móvil.
+- **Solución/respuesta:** `--board-available` en móvil pasa de `100vw - 2 * var(--space-3)` a `100%`, por lo que el tablero descuenta correctamente el padding de `.board-frame` y deja de desbordar 8 px. Además, `.board-frame` oculta `overflow-x` en móvil como red de seguridad. Documentado en `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil (9×9 y 16×16) que no hay desplazamiento horizontal y que el tablero se ve completo.

@@ -487,10 +487,8 @@ export class BoardRenderer {
     this.hints.replaceChildren();
     this.hintEls.clear();
     if (!this.isMyTurn || !this.canAct || this.pending) return;
-    if (this.isMobile && !this.wallMode) return;
     const fragment = document.createDocumentFragment();
     for (const [orientation, keys] of Object.entries(this.legalWallsByOrientation)) {
-      if (this.isMobile && orientation !== this.orientation) continue;
       for (const key of keys) {
         const [coordinates] = key.split(':').slice(1);
         const [x, y] = coordinates.split(',').map(Number);
@@ -745,6 +743,7 @@ export class BoardRenderer {
     const hint = (event.detail > 0 ? this.findHintNearPointer(event) : null)
       || event.target.closest('.board__wall-hint');
     if (hint) {
+      if (this.isMobile && hint.dataset.orientation !== this.orientation) return;
       event.preventDefault();
       this.placeWallAt(hint.dataset.x, hint.dataset.y, hint.dataset.orientation);
       return;
@@ -853,6 +852,7 @@ export class BoardRenderer {
     let best = null;
     let bestDistance = Infinity;
     for (const hint of this.hintEls.values()) {
+      if (this.isMobile && hint.dataset.orientation !== this.orientation) continue;
       const rect = hint.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
       const dx = Math.max(rect.left - px, 0, px - rect.right);
@@ -877,12 +877,18 @@ export class BoardRenderer {
     const cell = event.target.closest('.board__cell');
     this.setGoalPreview(cell);
     if (!this.isMyTurn || !this.canAct || this.pending) return;
+    if (this.isMobile && !this.wallMode) {
+      this.clearHoveredCell();
+      this.hidePreview();
+      return;
+    }
     if (cell) {
       this.setHoveredCell(cell);
       return;
     }
     const hint = this.findHintNearPointer(event) || event.target.closest('.board__wall-hint');
-    if (!hint) {
+    const wrongOrientation = hint && this.isMobile && hint.dataset.orientation !== this.orientation;
+    if (!hint || wrongOrientation) {
       this.clearHoveredCell();
       if (!event.target.closest('.board__anchor')) this.hidePreview();
       return;

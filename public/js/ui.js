@@ -869,6 +869,11 @@ class UI {
       pending: !finished && Boolean(options.pending),
       finished,
     });
+    const myPlayer = myId ? players.find((player) => player.id === myId) : null;
+    if (this.el.wallModeControls) {
+      if (myPlayer) this.el.wallModeControls.style.setProperty('--player-color', colorVar(myPlayer.colorIndex));
+      else this.el.wallModeControls.style.removeProperty('--player-color');
+    }
     const size = view.board?.size || view.config?.size || 9;
     this.renderGamePlayers(view, myId, size);
     this.updateGameConnection(this.connection);

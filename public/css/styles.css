@@ -3085,6 +3085,7 @@ html[data-theme="dark"][data-contrast="on"] {
     --wall-thickness: clamp(7px, 2vmin, 11px);
     --wall-hit-radius: 5px;
     --wall-touch-radius: 12px;
+    --wall-mode-size: 56px;
   }
 
   body {
@@ -3249,7 +3250,8 @@ html[data-theme="dark"][data-contrast="on"] {
   }
 
   .board-frame {
-    padding-block-end: calc(var(--touch-min) + var(--space-3));
+    padding-block-end: calc(var(--wall-mode-size) + var(--space-3));
+    overflow-x: hidden;
   }
 
   .wall-mode-controls {
@@ -3266,23 +3268,22 @@ html[data-theme="dark"][data-contrast="on"] {
   .wall-mode-button {
     display: grid;
     place-items: center;
-    inline-size: var(--touch-min);
-    block-size: var(--touch-min);
+    inline-size: var(--wall-mode-size);
+    block-size: var(--wall-mode-size);
     padding: 0;
     border: 1px solid var(--color-border);
     border-radius: var(--radius-pill);
     background: var(--color-surface);
-    color: var(--color-text-muted);
+    color: var(--player-color, var(--color-text-muted));
     box-shadow: var(--shadow-sm);
     pointer-events: auto;
     touch-action: manipulation;
   }
 
   .wall-mode-button[aria-pressed="true"] {
-    border-color: var(--color-accent);
-    background: color-mix(in srgb, var(--color-accent) 16%, var(--color-surface));
-    color: var(--color-accent-strong);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 45%, transparent);
+    border-color: var(--player-color, var(--color-accent));
+    background: color-mix(in srgb, var(--player-color, var(--color-accent)) 18%, var(--color-surface));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--player-color, var(--color-accent)) 50%, transparent);
   }
 
   .wall-mode-button:disabled {
@@ -3301,19 +3302,19 @@ html[data-theme="dark"][data-contrast="on"] {
   }
 
   .wall-mode-button__icon--h {
-    inline-size: 62%;
-    block-size: 7px;
+    inline-size: 64%;
+    block-size: 9px;
   }
 
   .wall-mode-button__icon--v {
-    inline-size: 7px;
-    block-size: 62%;
+    inline-size: 9px;
+    block-size: 64%;
   }
 
   .board {
     --board-available: min(
-      calc(100vw - 2 * var(--space-3)),
-      calc(100dvh - var(--site-header-height) - 2 * var(--space-2) - 2 * var(--space-1) - var(--touch-min) - var(--space-4))
+      100%,
+      calc(100dvh - var(--site-header-height) - 2 * var(--space-2) - 2 * var(--space-1) - var(--wall-mode-size) - var(--space-4))
     );
     --cell-size: clamp(
       12px,
