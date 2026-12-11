@@ -15,7 +15,7 @@ Resumen normativo para los subagentes de UI y CSS. Si el resto del documento ent
 - **Paleta canónica:** `PLAYER_COLORS` en `state.js` tiene 8 colores (índices 0..7, tabla completa en §10.1): Rojo, Azul claro, Azul oscuro, Rosa, Naranja, Amarillo, Verde claro y Verde oscuro; se exponen como `--color-player-0` a `--color-player-7` y se aplican con `colorVar(colorIndex)`.
 - **Grid real:** 2n + 1 pistas por eje con canal de pared al inicio y al final; celdas en pistas pares y paredes/anclas en impares (ver §7.4).
 - **Alias:** 2–16 code points, solo letras Unicode, números, espacio, `_` y `-`; sin emojis.
-- **Capa de presentación:** `public/css/styles.css` y `public/js/main.js` son los dos módulos que la completan y están aún por crear.
+- **Capa de presentación:** `public/css/styles.css` y `public/js/main.js` son los dos módulos que la completan.
 - **Ámbito v1:** todo requisito que no exista en `public/index.html` se etiqueta como **Fuera de v1 (opcional)** y no bloquea la implementación; se conserva solo como guía posterior.
 
 Este documento es el contrato de la capa de presentación. No redefine el protocolo ni las reglas:
@@ -380,7 +380,7 @@ Comportamiento:
 - La pantalla de inicio incluye dos selectores visuales: `Color favorito` y `Color alternativo`.
 - UI: usan la misma paleta de muestras circulares que el modo local (`.color-picker` con radios y `--swatch-color`), mostrando el color real; el nombre queda como tooltip/etiqueta accesible.
 - Opciones canónicas: los 8 colores de `PLAYER_COLORS`/`PLAYER_COLOR_NAMES` (`state.js`), en el mismo orden de índices 0..7.
-- Persistencia local: se guardan junto a preferencias en `quoridor.prefs` y se reflejan en claves espejo `quoridor.favoriteColor`/`quoridor.altColor`.
+- Persistencia local: se guardan junto a preferencias en `quoridor.prefs` y se reflejan en claves espejo `quoridor.favoriteColor`/`quoridor.altColor`. La distancia de meta del modo local se guarda como `quoridor.prefs.localGoalDistance`.
 - Validación cliente: índices 0..7; el favorito y alternativo no pueden ser iguales (al cambiar uno, el otro se ajusta automáticamente).
 - Uso al entrar en partida: se envían en `client.createRoom`, `client.joinRoom` y `client.quickPlay`. El servidor intenta favorito, luego alternativo; si ambos están ocupados, asigna un color libre aleatorio.
 - Modo local: al resetear/renderizar la configuración local, el primer jugador toma por defecto el color favorito y el segundo el alternativo (si está libre), manteniendo la posibilidad de intercambio manual existente.
@@ -398,10 +398,12 @@ Contenido mínimo:
 | Movimiento | Movimiento ortogonal a una celda adyacente libre. |
 | Movimientos heredados | Si tu ficha toca a otra sin una pared entre ellas, puedes usar también sus movimientos y los de las fichas conectadas a ella; las reglas completas están en `docs/rules.md`. |
 | Paredes | Bloquean el paso; no pueden dejar a un jugador activo sin camino a su meta. Se alternan H/V. |
-| Camping | No se permite pasar el turno quedándose en la misma celda; el servidor rechaza `CAMPING_MUST_MOVE`. |
+| Camping | Si aterrizas en la meta de otro jugador, entras en camping: en tu siguiente turno debes moverte y no puedes colocar paredes hasta salir. El servidor rechaza `CAMPING_MUST_MOVE`. |
 | Temporizador | 30 s por turno; baja a 15 s si el jugador del turno no tiene paredes o ya no queda ninguna colocación posible. Al expirar, el servidor mueve automáticamente si es posible. |
 | Desconexiones | El jugador pasa a fantasma: su ficha no bloquea, sus paredes permanecen, sus turnos se omiten y puede reconectar. |
 | Revancha | Al terminar, la sala puede volver al lobby para una nueva partida. |
+
+El panel no enumera atajos de teclado: las teclas siguen funcionando para la navegación accesible del tablero y las paredes, pero no se presentan como contenido de ayuda.
 
 Comportamiento del modal:
 
@@ -426,10 +428,11 @@ Valores iniciales de la pantalla `create`:
 | `maxPlayers` | **2** | 2–8, entero | Stepper `− / +` | No puede ser menor que los jugadores actuales en lobby. |
 | `wallsPerPlayer` | **10** | 1–20, entero | `<input type="range">` + número | Entero, dentro de rango; mínimo 1. |
 | `spawnMode` | **`random`** | `random`, `central`, `perimeter` | `<select>` | Valor exacto. |
+| `goalDistance` | **`medium`** | `short`, `medium`, `long` | `<select>` | Valor exacto; se muestra como Corta / Media / Larga. |
 | `turnSeconds` | 30 | fijo (base) | Solo lectura | No editable; el límite efectivo puede bajar a 15 s durante la partida. |
 | Nombre de sala | vacío | 0–24 caracteres | `<input type="text">` | **Fuera de v1**: no está en el HTML ni en el protocolo; solo etiqueta local. |
 
-> **Compatibilidad con el servidor:** el default de `client.createRoom` en `docs/network.md` es `size:12`, `maxPlayers:4`, `wallsPerPlayer:10`, `spawnMode:"random"`. Este contrato de UI exige que el formulario inicial muestre 9 / 2 / 10 / random y que el cliente envíe explícitamente esos valores al crear la sala. `client.resetConfig` restablece en el servidor 12 / 4 / 10 / random (o el número actual de jugadores si hay más de 4). La UI debe reflejar el `server.roomUpdate` efectivo, no inventar valores locales.
+> **Compatibilidad con el servidor:** el default de `client.createRoom` en `docs/network.md` es `size:12`, `maxPlayers:4`, `wallsPerPlayer:10`, `spawnMode:"random"`, `goalDistance:"medium"`. Este contrato de UI exige que el formulario inicial muestre 9 / 2 / 10 / random / medium y que el cliente envíe explícitamente esos valores al crear la sala. `client.resetConfig` restablece en el servidor 12 / 4 / 10 / random / medium (o el número actual de jugadores si hay más de 4). La UI debe reflejar el `server.roomUpdate` efectivo, no inventar valores locales.
 
 > **Nombre de sala (Fuera de v1):** el protocolo no transporta un nombre y `public/index.html` no incluye el campo. Se conserva como idea de UX, no se implementa en v1; el identificador es el código de 6 caracteres.
 
@@ -440,6 +443,7 @@ Validación:
 - La configuración de una sala existente solo se puede editar en `lobby` y solo por el host; el formulario previo de `create` es estado local.
 - Mientras la sala está `playing`/`finished`, los controles se muestran deshabilitados con el texto “La configuración está bloqueada durante la partida”.
 - Los selectores Tablero, Jugadores y Aparición comparten una misma fila en escritorio; en móvil se apilan.
+- La fila ancha de Paredes se divide en dos: el selector de paredes a la izquierda (contenedor flexible) y Distancia de meta a la derecha; en móvil se apilan.
 - Sin resumen de configuración bajo el formulario.
 - Las acciones inferiores se alinean a la derecha y solo contienen “Volver” y “Crear sala”.
 
@@ -453,9 +457,9 @@ Aplicación de cambios:
 ### 4.2 Restablecer
 
 - Botón “Restablecer” en la cabecera del formulario `create`; en `lobby`, visible solo para el host.
-- En `create` (antes de crear), restablece localmente a 9 / 2 / 10 / random.
+- En `create` (antes de crear), restablece localmente a 9 / 2 / 10 / random / medium.
 - En `lobby` host, emite `client.resetConfig`.
-- La UI aplica el `server.roomUpdate` resultante. En v1 el servidor fija 12 / 4 / 10 / random (o el número actual de jugadores si hay más de 4).
+- La UI aplica el `server.roomUpdate` resultante. En v1 el servidor fija 12 / 4 / 10 / random / medium (o el número actual de jugadores si hay más de 4).
 - Confirmar visualmente con un toast de éxito “Configuración restablecida”.
 - No salir de la sala, no perder jugadores, no reiniciar la partida.
 
@@ -618,11 +622,13 @@ Normalización:
 ### 6.1 Configuración
 
 - Sin red: no se abre WebSocket ni se envían mensajes `client.*`.
-- Valores iniciales: tamaño 9, jugadores 2, paredes 10, spawn `random`.
+- Valores iniciales: tamaño 9, jugadores 2, paredes 10, spawn `random`, distancia de meta `medium` (o la última elegida y guardada en `quoridor.prefs`).
 - Botón “Restablecer” en la cabecera, junto al título; vuelve a esos valores en local, sin llamar a `client.resetConfig`.
 - Los selectores Tablero, Jugadores y Aparición comparten una misma fila en escritorio; en móvil se apilan.
+- La fila ancha de Paredes se divide en dos: el selector de paredes a la izquierda y Distancia de meta a la derecha; en móvil se apilan.
 - Selector **exacto** de número de jugadores locales: 2–8. No es un máximo; se crean exactamente esos jugadores.
-- Tamaño 8–16; paredes 1–20; spawn `random` / `central` / `perimeter`.
+- Tamaño 8–16; paredes 1–20; spawn `random` / `central` / `perimeter`; distancia de meta `short` / `medium` / `long`.
+- La distancia elegida se guarda en `quoridor.prefs` (`localGoalDistance`) y se reutiliza al volver a abrir el formulario local.
 - Nombres automáticos editables: “Jugador 1”, “Jugador 2”, …; máximo 16 caracteres; sin duplicados normalizados.
 - Colores automáticos por `colorIndex` 0..n-1; editables mediante 8 muestras circulares del color real (botones radio), con el nombre del color como tooltip y etiqueta accesible, sin repetir color entre jugadores. Al elegir un color ya usado se intercambian los colores de ambos jugadores.
 - Avatar con inicial y color. Si se cambia el nombre, actualizar la inicial.

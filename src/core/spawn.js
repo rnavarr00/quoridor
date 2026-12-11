@@ -1,6 +1,7 @@
 import { InvalidConfigError, SpawnGenerationError, invariant } from './errors.js';
 import { cellKey, inBounds, manhattan } from './board.js';
-import { SPAWN_MODES } from './constants.js';
+import { GOAL_DISTANCE_MODES, SPAWN_MODES } from './constants.js';
+import { computeLegalMoves } from './movement.js';
 
 export const DEFAULT_MAX_ATTEMPTS = 32;
 export const DEFAULT_NODE_BUDGET = 20000;
@@ -16,8 +17,35 @@ export function mulberry32(seed) {
   };
 }
 
-export function goalDistance(size) {
-  return Math.min(2 * (size - 1), Math.max(2, Math.round(0.6 * size)));
+const GOAL_DISTANCE_FACTORS = Object.freeze({
+  short: 0.45,
+  medium: 0.6,
+  long: 0.8,
+});
+
+export function goalDistance(size, preset = 'medium') {
+  const factor = GOAL_DISTANCE_FACTORS[preset];
+  if (factor === undefined) throw new InvalidConfigError('UNKNOWN_GOAL_DISTANCE', { preset });
+  return Math.min(2 * (size - 1), Math.max(2, Math.round(factor * size)));
+}
+
+function firstTurnReachableByPlayer(spawns, size) {
+  const state = {
+    config: { size },
+    walls: [],
+    players: spawns.map((pos, index) => ({
+      id: `spawn-${index}`,
+      pos,
+      colorIndex: index,
+      ghost: false,
+      connected: true,
+    })),
+    status: 'playing',
+    turnPlayerId: null,
+  };
+  return spawns.map((_, index) => new Set(
+    computeLegalMoves(state, `spawn-${index}`).map((move) => cellKey(move.to)),
+  ));
 }
 
 export function sampleWithoutReplacement(universe, count, rng) {
@@ -149,9 +177,18 @@ export function registerSpawnStrategy(mode, strategy) {
   STRATEGIES.set(mode, strategy);
 }
 
-function validDistanceOrder(size) {
-  const base = goalDistance(size);
+function validDistanceOrder(size, base, preset) {
   const max = 2 * (size - 1);
+  if (preset === 'short') {
+    const order = [];
+    for (let distance = base; distance <= max; distance += 1) order.push(distance);
+    return order;
+  }
+  if (preset === 'long') {
+    const order = [];
+    for (let distance = base; distance >= 2; distance -= 1) order.push(distance);
+    return order;
+  }
   const order = [base];
   for (let delta = 1; delta <= max; delta += 1) {
     const lower = base - delta;
@@ -162,7 +199,7 @@ function validDistanceOrder(size) {
   return [...new Set(order)];
 }
 
-function candidatesAtDistance(spawn, distance, size, spawnSet) {
+function candidatesAtDistance(spawn, distance, size, spawnSet, forbidden) {
   const cells = [];
   for (let r = 0; r < size; r += 1) {
     for (let c = 0; c < size; c += 1) {
@@ -170,17 +207,18 @@ function candidatesAtDistance(spawn, distance, size, spawnSet) {
       if (!inBounds(candidate, size)) continue;
       if (candidate.r === spawn.r || candidate.c === spawn.c) continue;
       if (manhattan(spawn, candidate) !== distance) continue;
-      if (spawnSet.has(cellKey(candidate))) continue;
+      const key = cellKey(candidate);
+      if (spawnSet.has(key) || forbidden.has(key)) continue;
       cells.push(candidate);
     }
   }
   return cells;
 }
 
-function assignGoals(spawns, distance, size, nodeBudget, rng) {
+function assignGoals(spawns, distance, size, nodeBudget, rng, forbiddenByPlayer) {
   const spawnSet = new Set(spawns.map(cellKey));
-  const candidates = spawns.map((spawn) => {
-    const options = candidatesAtDistance(spawn, distance, size, spawnSet);
+  const candidates = spawns.map((spawn, index) => {
+    const options = candidatesAtDistance(spawn, distance, size, spawnSet, forbiddenByPlayer[index]);
     return sampleWithoutReplacement(options, options.length, rng);
   });
   if (candidates.some((list) => list.length === 0)) return null;
@@ -232,6 +270,7 @@ export function generateSpawnsAndGoals(options = {}) {
     size,
     playerCount,
     mode = 'random',
+    goalDistance: preset = 'medium',
     rng = Math.random,
     seed = null,
   } = options;
@@ -251,12 +290,15 @@ export function generateSpawnsAndGoals(options = {}) {
   if (!SPAWN_MODES.includes(mode)) {
     throw new InvalidConfigError('UNKNOWN_MODE', { mode });
   }
+  if (!GOAL_DISTANCE_MODES.includes(preset)) {
+    throw new InvalidConfigError('UNKNOWN_GOAL_DISTANCE', { preset });
+  }
   if (typeof rng !== 'function') {
     throw new InvalidConfigError('INVALID_RNG');
   }
   const strategy = getSpawnStrategy(mode);
-  const baseDistance = goalDistance(size);
-  const distanceOrder = validDistanceOrder(size);
+  const baseDistance = goalDistance(size, preset);
+  const distanceOrder = validDistanceOrder(size, baseDistance, preset);
   let attempts = 0;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
@@ -264,9 +306,10 @@ export function generateSpawnsAndGoals(options = {}) {
     const spawns = strategy.generateCandidates(size, playerCount, rng);
     invariant(new Set(spawns.map(cellKey)).size === spawns.length, 'duplicate spawn generated');
     invariant(spawns.every((spawn) => inBounds(spawn, size)), 'spawn out of bounds');
+    const firstTurnReachable = firstTurnReachableByPlayer(spawns, size);
 
     for (const distance of distanceOrder) {
-      const goals = assignGoals(spawns, distance, size, nodeBudget, rng);
+      const goals = assignGoals(spawns, distance, size, nodeBudget, rng, firstTurnReachable);
       if (!goals) continue;
 
       const spawnSet = new Set(spawns.map(cellKey));
@@ -278,6 +321,10 @@ export function generateSpawnsAndGoals(options = {}) {
       invariant(
         goals.every((goal, index) => goal.r !== spawns[index].r && goal.c !== spawns[index].c),
         'goal aligned with spawn',
+      );
+      invariant(
+        goals.every((goal, index) => !firstTurnReachable[index].has(cellKey(goal))),
+        'goal reachable on first turn',
       );
 
       return {

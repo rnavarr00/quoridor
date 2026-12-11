@@ -118,15 +118,15 @@ class UI {
       'identity-summary', 'alias', 'alias-error', 'alias-form', 'home-connection-hint',
       'theme-off', 'theme-on',
       'howto-toggle', 'howto-panel', 'favorite-color', 'alt-color', 'create-form', 'create-size', 'create-max-players',
-      'create-walls', 'create-walls-value', 'create-walls-picker', 'create-spawn', 'create-error',
+      'create-walls', 'create-walls-value', 'create-walls-picker', 'create-spawn', 'create-goal-distance', 'create-error',
       'create-submit', 'create-reset', 'join-form', 'room-code', 'room-code-error', 'join-error',
       'join-submit', 'paste-code', 'local-form', 'local-size', 'local-player-count', 'local-walls',
-      'local-walls', 'local-walls-value', 'local-walls-picker', 'local-spawn', 'local-players', 'local-error',
+      'local-walls', 'local-walls-value', 'local-walls-picker', 'local-spawn', 'local-goal-distance', 'local-players', 'local-error',
       'local-submit', 'local-reset', 'queue-status', 'queue-detail', 'queue-error', 'queue-cancel',
       'lobby-title', 'copy-code', 'lobby-status', 'lobby-player-count', 'lobby-players',
       'lobby-error', 'lobby-leave', 'lobby-start', 'lobby-start-hint', 'lobby-config-form',
       'lobby-config-note', 'lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-walls-value', 'lobby-walls-picker',
-      'lobby-spawn', 'lobby-config-summary', 'lobby-reset', 'board-frame', 'game-room-code',
+      'lobby-spawn', 'lobby-goal-distance', 'lobby-config-summary', 'lobby-reset', 'board-frame', 'game-room-code',
       'game-copy-code', 'game-status', 'game-connection-dot', 'game-status-text',
       'players-drawer-toggle', 'game-main', 'game-message', 'aside-backdrop', 'game-aside',
       'close-aside', 'game-players', 'pause-game', 'leave-game', 'game-timer', 'timer-value', 'timer-fill',
@@ -612,6 +612,7 @@ class UI {
       maxPlayers: Number(this.el.createMaxPlayers.value),
       wallsPerPlayer: Number(this.el.createWalls.value),
       spawnMode: this.el.createSpawn.value,
+      goalDistance: this.el.createGoalDistance.value,
       turnSeconds: 30,
     }, CREATE_DEFAULT_CONFIG);
   }
@@ -622,6 +623,7 @@ class UI {
     this.el.createMaxPlayers.value = String(safe.maxPlayers);
     this.el.createWalls.value = String(safe.wallsPerPlayer);
     this.el.createSpawn.value = safe.spawnMode;
+    this.el.createGoalDistance.value = safe.goalDistance;
     this.syncCreateConfig();
   }
 
@@ -783,6 +785,7 @@ class UI {
     this.el.lobbyWallsValue.textContent = String(safe.wallsPerPlayer);
     this.syncWallPicker(this.el.lobbyWalls, this.el.lobbyWallsPicker, safe.wallsPerPlayer);
     this.el.lobbySpawn.value = safe.spawnMode;
+    this.el.lobbyGoalDistance.value = safe.goalDistance;
     this.el.lobbyConfigSummary.textContent = configSummary(safe, this.roomSnapshot?.players?.length || null);
     this.el.lobbyConfigNote.textContent = note;
     for (const control of this.el.lobbyConfigForm.querySelectorAll('input, select, button')) {
@@ -814,12 +817,13 @@ class UI {
   onLobbyConfigChange(event) {
     if (this.suppressLobbyEvents || this.lobbyPending) return;
     const target = event.target;
-    if (!['lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-spawn'].includes(target.id)) return;
+    if (!['lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-spawn', 'lobby-goal-distance'].includes(target.id)) return;
     const mapping = {
       'lobby-size': ['size', Number(target.value)],
       'lobby-max-players': ['maxPlayers', Number(target.value)],
       'lobby-walls': ['wallsPerPlayer', Number(target.value)],
       'lobby-spawn': ['spawnMode', target.value],
+      'lobby-goal-distance': ['goalDistance', target.value],
     };
     const [key, value] = mapping[target.id];
     this.updateLobbySummary();
@@ -832,6 +836,7 @@ class UI {
       maxPlayers: Number(this.el.lobbyMaxPlayers.value),
       wallsPerPlayer: Number(this.el.lobbyWalls.value),
       spawnMode: this.el.lobbySpawn.value,
+      goalDistance: this.el.lobbyGoalDistance.value,
       turnSeconds: 30,
     }, this.roomSnapshot?.config || CREATE_DEFAULT_CONFIG);
     this.el.lobbyWallsValue.textContent = String(config.wallsPerPlayer);
@@ -1236,12 +1241,16 @@ class UI {
   }
 
   setLocalDefaults() {
-    const defaults = LOCAL_DEFAULT_CONFIG;
+    const defaults = {
+      ...LOCAL_DEFAULT_CONFIG,
+      goalDistance: app.prefs.localGoalDistance || LOCAL_DEFAULT_CONFIG.goalDistance,
+    };
     this.el.localSize.value = String(defaults.size);
     this.el.localPlayerCount.value = String(defaults.maxPlayers);
     this.el.localWalls.value = String(defaults.wallsPerPlayer);
     this.el.localWallsValue.textContent = String(defaults.wallsPerPlayer);
     this.el.localSpawn.value = defaults.spawnMode;
+    this.el.localGoalDistance.value = defaults.goalDistance;
     this.localPlayerData = [];
     const alias = validateAlias(this.el.alias?.value || '');
     this.renderLocalPlayers(defaults.maxPlayers, { reset: true, firstAlias: alias.ok ? alias.value : '' });
@@ -1379,6 +1388,7 @@ class UI {
       maxPlayers: Number(this.el.localPlayerCount.value),
       wallsPerPlayer: Number(this.el.localWalls.value),
       spawnMode: this.el.localSpawn.value,
+      goalDistance: this.el.localGoalDistance.value,
       turnSeconds: 30,
     }, LOCAL_DEFAULT_CONFIG);
     this.el.localWallsValue.textContent = String(config.wallsPerPlayer);
@@ -1403,6 +1413,7 @@ class UI {
       maxPlayers: Number(this.el.localPlayerCount.value),
       wallsPerPlayer: Number(this.el.localWalls.value),
       spawnMode: this.el.localSpawn.value,
+      goalDistance: this.el.localGoalDistance.value,
       turnSeconds: 30,
     }, LOCAL_DEFAULT_CONFIG);
     const rows = [...this.el.localPlayers.querySelectorAll('.players-setup__row')];
@@ -1436,6 +1447,8 @@ class UI {
     if (players.length < 2 || players.length > 8) {
       return { ok: false, error: 'Debe haber entre 2 y 8 jugadores locales.', config, players: [] };
     }
+    app.prefs.localGoalDistance = config.goalDistance;
+    savePrefs(app.prefs);
     return { ok: true, error: null, config: { ...config, maxPlayers: players.length }, players };
   }
 
@@ -1496,6 +1509,7 @@ class UI {
       patterns: Boolean(app.prefs.patterns),
       highContrast: Boolean(app.prefs.highContrast),
       darkMode: Boolean(app.prefs.darkMode),
+      localGoalDistance: app.prefs.localGoalDistance,
     };
     savePrefs(app.prefs);
     document.documentElement.dataset.patterns = app.prefs.patterns ? 'on' : 'off';

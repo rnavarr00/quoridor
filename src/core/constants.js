@@ -3,6 +3,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   maxPlayers: 4,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 });
 
@@ -11,6 +12,7 @@ export const LOCAL_DEFAULT_CONFIG = Object.freeze({
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 });
 
@@ -19,6 +21,7 @@ export const CASUAL_CONFIG = Object.freeze({
   maxPlayers: 8,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 });
 
@@ -32,6 +35,8 @@ export const LIMITS = Object.freeze({
 export const FAST_TURN_SECONDS = 15;
 
 export const SPAWN_MODES = Object.freeze(['random', 'central', 'perimeter']);
+
+export const GOAL_DISTANCE_MODES = Object.freeze(['short', 'medium', 'long']);
 
 export const ORIENTATIONS = Object.freeze(['H', 'V']);
 
@@ -85,6 +90,7 @@ export function normalizeConfig(input = {}, fallback = DEFAULT_CONFIG) {
     maxPlayers: Number.isInteger(base.maxPlayers) ? base.maxPlayers : fallback.maxPlayers,
     wallsPerPlayer: Number.isInteger(base.wallsPerPlayer) ? base.wallsPerPlayer : fallback.wallsPerPlayer,
     spawnMode: typeof base.spawnMode === 'string' ? base.spawnMode : fallback.spawnMode,
+    goalDistance: typeof base.goalDistance === 'string' ? base.goalDistance : fallback.goalDistance,
     turnSeconds: Number.isInteger(base.turnSeconds) ? base.turnSeconds : fallback.turnSeconds,
   };
   return config;
@@ -106,6 +112,9 @@ export function validateConfig(config, currentPlayers = 0) {
   }
   if (!SPAWN_MODES.includes(config.spawnMode)) {
     return { ok: false, code: 'INVALID_CONFIG', message: 'Modo de spawn desconocido.' };
+  }
+  if (!GOAL_DISTANCE_MODES.includes(config.goalDistance)) {
+    return { ok: false, code: 'INVALID_CONFIG', message: 'Distancia de meta desconocida.' };
   }
   if (config.turnSeconds !== LIMITS.turnSeconds) {
     return { ok: false, code: 'INVALID_CONFIG', message: 'El temporizador de turno es fijo de 30 segundos.' };
