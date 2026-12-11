@@ -30,6 +30,7 @@ export const CREATE_DEFAULT_CONFIG = Object.freeze({
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 });
 
@@ -38,6 +39,7 @@ export const LOCAL_DEFAULT_CONFIG = Object.freeze({
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 });
 
@@ -46,6 +48,7 @@ export const SERVER_RESET_CONFIG = Object.freeze({
   maxPlayers: 4,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 });
 
@@ -58,6 +61,14 @@ export const SPAWN_MODE_LABELS = Object.freeze({
   random: 'Aleatorio',
   central: 'Central',
   perimeter: 'Perímetro',
+});
+
+export const GOAL_DISTANCE_MODES = Object.freeze(['short', 'medium', 'long']);
+
+export const GOAL_DISTANCE_LABELS = Object.freeze({
+  short: 'Corta',
+  medium: 'Media',
+  long: 'Larga',
 });
 
 export const GOAL_SIDE_LABELS = Object.freeze({
@@ -155,11 +166,15 @@ export function clampInteger(value, min, max, fallback = min) {
 export function sanitizeConfig(input, fallback = CREATE_DEFAULT_CONFIG) {
   const source = input && typeof input === 'object' ? input : {};
   const modes = ['random', 'central', 'perimeter'];
+  const fallbackGoalDistance = GOAL_DISTANCE_MODES.includes(fallback.goalDistance)
+    ? fallback.goalDistance
+    : 'medium';
   return {
     size: clampInteger(source.size, LIMITS.size.min, LIMITS.size.max, fallback.size),
     maxPlayers: clampInteger(source.maxPlayers, LIMITS.players.min, LIMITS.players.max, fallback.maxPlayers),
     wallsPerPlayer: clampInteger(source.wallsPerPlayer, LIMITS.walls.min, LIMITS.walls.max, fallback.wallsPerPlayer),
     spawnMode: modes.includes(source.spawnMode) ? source.spawnMode : fallback.spawnMode,
+    goalDistance: GOAL_DISTANCE_MODES.includes(source.goalDistance) ? source.goalDistance : fallbackGoalDistance,
     turnSeconds: 30,
   };
 }
@@ -169,13 +184,15 @@ export function sameConfig(a, b) {
   return a.size === b.size
     && a.maxPlayers === b.maxPlayers
     && a.wallsPerPlayer === b.wallsPerPlayer
-    && a.spawnMode === b.spawnMode;
+    && a.spawnMode === b.spawnMode
+    && a.goalDistance === b.goalDistance;
 }
 
 export function configSummary(config, playerCount = null) {
   const safe = sanitizeConfig(config);
   const players = Number.isInteger(playerCount) ? playerCount : safe.maxPlayers;
-  return `Tablero ${safe.size} × ${safe.size} · ${players} jugadores · ${safe.wallsPerPlayer} paredes · Spawn ${SPAWN_MODE_LABELS[safe.spawnMode] || safe.spawnMode}`;
+  const distance = GOAL_DISTANCE_LABELS[safe.goalDistance] || safe.goalDistance;
+  return `Tablero ${safe.size} × ${safe.size} · ${players} jugadores · ${safe.wallsPerPlayer} paredes · Spawn ${SPAWN_MODE_LABELS[safe.spawnMode] || safe.spawnMode} · Meta ${distance}`;
 }
 
 export function normalizeGoalCell(goal, size) {
@@ -350,6 +367,9 @@ export function loadPrefs() {
     patterns: Boolean(prefs && prefs.patterns),
     highContrast: Boolean(prefs && prefs.highContrast),
     darkMode: Boolean(prefs && prefs.darkMode),
+    localGoalDistance: GOAL_DISTANCE_MODES.includes(prefs?.localGoalDistance)
+      ? prefs.localGoalDistance
+      : 'medium',
     ...colors,
   };
 }
@@ -357,11 +377,15 @@ export function loadPrefs() {
 export function savePrefs(prefs) {
   const current = readJSON(STORAGE_KEYS.prefs, {});
   const colors = saveColorPreferences(prefs);
+  const localGoalDistance = GOAL_DISTANCE_MODES.includes(prefs.localGoalDistance)
+    ? prefs.localGoalDistance
+    : (GOAL_DISTANCE_MODES.includes(current?.localGoalDistance) ? current.localGoalDistance : 'medium');
   writeJSON(STORAGE_KEYS.prefs, {
     ...(current && typeof current === 'object' ? current : {}),
     patterns: Boolean(prefs.patterns),
     highContrast: Boolean(prefs.highContrast),
     darkMode: Boolean(prefs.darkMode),
+    localGoalDistance,
     ...colors,
   });
 }

@@ -1,4 +1,4 @@
-import { DIRECTIONS, FAST_TURN_SECONDS, SPAWN_MODES } from './constants.js';
+import { DIRECTIONS, FAST_TURN_SECONDS, GOAL_DISTANCE_MODES, SPAWN_MODES } from './constants.js';
 import {
   activePlayerAt,
   allActivePlayersHavePath,
@@ -91,6 +91,7 @@ export class GameEngine {
         maxPlayers: Number.isInteger(config.maxPlayers) ? config.maxPlayers : players.length,
         wallsPerPlayer: Number.isInteger(config.wallsPerPlayer) ? config.wallsPerPlayer : 10,
         spawnMode: SPAWN_MODES.includes(config.spawnMode) ? config.spawnMode : 'random',
+        goalDistance: GOAL_DISTANCE_MODES.includes(config.goalDistance) ? config.goalDistance : 'medium',
         turnSeconds: 30,
       },
       players,

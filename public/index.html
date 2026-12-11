@@ -116,15 +116,11 @@
               </section>
               <section class="howto__section">
                 <h2>Camping y tiempo</h2>
-                <p>Si pasas por la casilla objetivo de otro jugador, tu siguiente turno estarás obligado a moverte.</p>
+                <p>Si aterrizas en la casilla meta de otro jugador, entras en camping: en tu siguiente turno deberás moverte y no podrás colocar paredes hasta salir. Tendrás 30 segundos para elegir tu jugada; si no te quedan paredes o no queda ninguna colocación posible, el límite baja a 15. Si se agota, se realizará un movimiento automático.</p>
               </section>
               <section class="howto__section">
                 <h2>Desconexiones</h2>
-                <p>Tendrás 30 segundos para elegir tu jugada, si no, se realizará un movimiento aleatorio. Además, si te desconectas pasarás a fantasma: tu celda deja de bloquear, tus paredes permanecen y puedes reconectar.</p>
-              </section>
-              <section class="howto__section">
-                <h2>Teclado</h2>
-                <p>Flechas para mover el foco, Enter o Espacio para actuar. Con el modo pared activo, R rota y Escape cancela.</p>
+                <p>Si te desconectas pasarás a fantasma: tu celda deja de bloquear, tus paredes permanecen y puedes reconectar.</p>
               </section>
             </div>
             <p id="home-connection-hint" class="field__help" role="status"></p>
@@ -185,12 +181,24 @@
             </select>
           </div>
           <div class="field field--wide">
-            <div class="field__label">
-              <span id="create-walls-label">Paredes por jugador</span>
-              <output id="create-walls-value" class="field__value" for="create-walls">10</output>
+            <div class="field__split">
+              <div class="field">
+                <div class="field__label">
+                  <span id="create-walls-label">Paredes por jugador</span>
+                  <output id="create-walls-value" class="field__value" for="create-walls">10</output>
+                </div>
+                <div id="create-walls-picker" class="wall-picker" role="group" aria-labelledby="create-walls-label"></div>
+                <input id="create-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
+              </div>
+              <div class="field">
+                <label class="field__label" for="create-goal-distance">Distancia de meta</label>
+                <select id="create-goal-distance" class="field__input" name="goalDistance">
+                  <option value="short">Corta</option>
+                  <option value="medium" selected>Media</option>
+                  <option value="long">Larga</option>
+                </select>
+              </div>
             </div>
-            <div id="create-walls-picker" class="wall-picker" role="group" aria-labelledby="create-walls-label"></div>
-            <input id="create-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
           </div>
           <p id="create-error" class="field__error field--wide" role="alert" hidden></p>
           <div class="form-actions field--wide">
@@ -267,12 +275,24 @@
             </select>
           </div>
           <div class="field field--wide">
-            <div class="field__label">
-              <span id="local-walls-label">Paredes por jugador</span>
-              <output id="local-walls-value" class="field__value" for="local-walls">10</output>
+            <div class="field__split">
+              <div class="field">
+                <div class="field__label">
+                  <span id="local-walls-label">Paredes por jugador</span>
+                  <output id="local-walls-value" class="field__value" for="local-walls">10</output>
+                </div>
+                <div id="local-walls-picker" class="wall-picker" role="group" aria-labelledby="local-walls-label"></div>
+                <input id="local-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
+              </div>
+              <div class="field">
+                <label class="field__label" for="local-goal-distance">Distancia de meta</label>
+                <select id="local-goal-distance" class="field__input" name="goalDistance">
+                  <option value="short">Corta</option>
+                  <option value="medium" selected>Media</option>
+                  <option value="long">Larga</option>
+                </select>
+              </div>
             </div>
-            <div id="local-walls-picker" class="wall-picker" role="group" aria-labelledby="local-walls-label"></div>
-            <input id="local-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
           </div>
 
           <fieldset class="players-setup field--wide">
@@ -343,12 +363,24 @@
               </select>
             </div>
             <div class="field field--wide">
-              <div class="field__label">
-                <span id="lobby-walls-label">Paredes por jugador</span>
-                <output id="lobby-walls-value" class="field__value" for="lobby-walls">10</output>
+              <div class="field__split">
+                <div class="field">
+                  <div class="field__label">
+                    <span id="lobby-walls-label">Paredes por jugador</span>
+                    <output id="lobby-walls-value" class="field__value" for="lobby-walls">10</output>
+                  </div>
+                  <div id="lobby-walls-picker" class="wall-picker" role="group" aria-labelledby="lobby-walls-label"></div>
+                  <input id="lobby-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
+                </div>
+                <div class="field">
+                  <label class="field__label" for="lobby-goal-distance">Distancia de meta</label>
+                  <select id="lobby-goal-distance" class="field__input" name="goalDistance">
+                    <option value="short">Corta</option>
+                    <option value="medium" selected>Media</option>
+                    <option value="long">Larga</option>
+                  </select>
+                </div>
               </div>
-              <div id="lobby-walls-picker" class="wall-picker" role="group" aria-labelledby="lobby-walls-label"></div>
-              <input id="lobby-walls" class="field__range wall-picker__range" type="range" name="wallsPerPlayer" min="1" max="20" step="1" value="10" aria-label="Paredes por jugador">
             </div>
             <p id="lobby-config-summary" class="config-summary field--wide"></p>
             <div class="form-actions field--wide">

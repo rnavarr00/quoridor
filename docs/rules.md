@@ -38,9 +38,10 @@ correspondiente de este documento.
 | `wallsPerPlayer` | `10` por defecto | §1.5 |
 | `turnSeconds` | entero fijo `30` como límite base; el servidor puede aplicar 15 s por turno según las paredes | §1.5, §9 |
 | `spawnMode` | `'random' \| 'central' \| 'perimeter'` | §1.5, [`spawns.md`](./spawns.md) |
+| `goalDistance` | `'short' \| 'medium' \| 'long'`, default `'medium'` | §1.5, [`spawns.md`](./spawns.md) |
 | `WALL_CROSS` | H y V con **mismo ancla** `(x, y)`; tabla de colisiones canónica | §7.3 |
 | Fantasma | transitable y excluido del anti-encierro; también lo está `connected === false` | §1.2, §7.4 |
-| Meta | distancia Manhattan `round(0.6 * size)`, clamp `2 .. 2*(size-1)`; nunca comparte fila ni columna con su spawn | [`spawns.md`](./spawns.md) |
+| Meta | distancia Manhattan según `goalDistance` (`0.45`, `0.6`, `0.8`), clamp `2 .. 2*(size-1)`; nunca comparte fila ni columna con su spawn ni es alcanzable en un primer movimiento legal | [`spawns.md`](./spawns.md) |
 | Pathfinding | **BFS obligatorio** para validar caminos; resultado booleano | §8.1 |
 
 ---
@@ -153,13 +154,15 @@ Figura: H(0,1) y V(1,0) en un tablero size = 4.
 
 ```ts
 type SpawnMode = 'random' | 'central' | 'perimeter';
+type GoalDistance = 'short' | 'medium' | 'long';
 
 interface GameConfig {
-  size: number;           // lado del tablero
-  playerCount: number;    // numero de jugadores
-  wallsPerPlayer: number; // inventario inicial de paredes por jugador
-  spawnMode: SpawnMode;   // como se generan spawn/goal (ver docs/spawns.md)
-  turnSeconds: number;    // tiempo de turno para el servidor; el motor lo ignora
+  size: number;               // lado del tablero
+  playerCount: number;        // numero de jugadores
+  wallsPerPlayer: number;     // inventario inicial de paredes por jugador
+  spawnMode: SpawnMode;       // como se generan spawn/goal (ver docs/spawns.md)
+  goalDistance: GoalDistance; // preseleccion de la distancia Manhattan a la meta
+  turnSeconds: number;        // tiempo de turno para el servidor; el motor lo ignora
 }
 ```
 
@@ -171,10 +174,11 @@ interface GameConfig {
 | `playerCount` | `2` | `2 .. 8` |
 | `wallsPerPlayer` | `10` | `1 .. 20` |
 | `spawnMode` | `'random'` | `'random' | 'central' | 'perimeter'` |
+| `goalDistance` | `'medium'` | `'short' | 'medium' | 'long'` |
 | `turnSeconds` | `30` | entero, fijo 30 como límite base; otro valor => `INVALID_CONFIG` |
 
-Configuración inválida (fuera de rango) produce `INVALID_ACTION` en `createGame` y el motor
-no crea partida. `spawnMode` se resuelve fuera del motor (`spawnResult`); ver §11 y
+Configuración inválida (fuera de rango) produce `INVALID_CONFIG` en `createGame` y el motor
+no crea partida. `spawnMode` y `goalDistance` se resuelven fuera del motor (`spawnResult`); ver §11 y
 `docs/spawns.md`.
 
 ---

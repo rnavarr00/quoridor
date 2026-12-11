@@ -107,6 +107,7 @@ export function buildCoreState(view) {
       maxPlayers: Number.isInteger(config.maxPlayers) ? config.maxPlayers : normalized.players.length,
       wallsPerPlayer: Number.isInteger(config.wallsPerPlayer) ? config.wallsPerPlayer : 10,
       spawnMode: typeof config.spawnMode === 'string' ? config.spawnMode : 'random',
+      goalDistance: typeof config.goalDistance === 'string' ? config.goalDistance : 'medium',
       turnSeconds: 30,
     },
     players: normalized.players.map((player) => ({

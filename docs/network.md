@@ -293,6 +293,7 @@ El estado interno no se serializa directamente. `Room.getLobbySnapshot()` y `Roo
   "maxPlayers": 4,
   "wallsPerPlayer": 10,
   "spawnMode": "random",
+  "goalDistance": "medium",
   "turnSeconds": 30
 }
 ```
@@ -303,12 +304,14 @@ El estado interno no se serializa directamente. `Room.getLobbySnapshot()` y `Roo
 | `maxPlayers` | entero | `4` | 2..8 | Sí, solo en lobby |
 | `wallsPerPlayer` | entero | `10` | 1..20 | Sí, solo en lobby |
 | `spawnMode` | string | `"random"` | `random` \| `central` \| `perimeter` | Sí, solo en lobby |
+| `goalDistance` | string | `"medium"` | `short` \| `medium` \| `long` | Sí, solo en lobby |
 | `turnSeconds` | entero | `30` | fijo `30` | No |
 
 Validaciones:
 
 - Todos los campos deben ser enteros o strings exactos; no se aceptan números en formato string, `NaN`, `Infinity`, `null` ni decimales.
 - `size`, `maxPlayers` y `wallsPerPlayer` deben estar dentro de rango.
+- `spawnMode` y `goalDistance` deben ser uno de los valores exactos de la tabla.
 - `maxPlayers` no puede ser menor que el número actual de jugadores en la sala.
 - `turnSeconds` es de solo lectura; si se envía con un valor distinto de 30 → `INVALID_CONFIG`.
 - Campos desconocidos en `config` → `INVALID_CONFIG`.
@@ -377,7 +380,7 @@ Un `joinRoom` a una partida en curso nunca convierte al jugador en fantasma ni p
 `client.resetConfig`:
 
 - Solo host y solo en lobby.
-- Restablece `size:12`, `wallsPerPlayer:10`, `spawnMode:"random"`, `turnSeconds:30`.
+- Restablece `size:12`, `wallsPerPlayer:10`, `spawnMode:"random"`, `goalDistance:"medium"`, `turnSeconds:30`.
 - `maxPlayers` vuelve a `4`, salvo que haya más de 4 jugadores en la sala; en ese caso se fija al número actual de jugadores (5..8) para mantener la configuración válida. El `roomUpdate` refleja el valor efectivo.
 - Difunde `server.roomUpdate`.
 
@@ -390,7 +393,7 @@ Un `joinRoom` a una partida en curso nunca convierte al jugador en fantasma ni p
 - Debe haber al menos 2 jugadores conectados y no fantasmas (`connected && !ghost`).
 - Si hay menos → `NOT_ENOUGH_PLAYERS`.
 - Se crea un `gameId` nuevo, se instancia `GameEngine` con la configuración vigente y los jugadores activos por `colorIndex`.
-- Se calculan spawns y metas según `spawnMode` (responsabilidad del motor).
+- Se calculan spawns y metas según `spawnMode` y `goalDistance` (responsabilidad del motor).
 - `status = 'playing'`, `turnNumber = 1`, primer turno para el menor `colorIndex` activo.
 - Se arranca el timer del turno (30 s, o 15 s si procede) y el tick de 1 s.
 - Se difunde `server.gameStarted` con el estado público completo.
@@ -447,6 +450,7 @@ Aunque el jugador tenga una configuración guardada, la partida casual usa siemp
   "maxPlayers": 8,
   "wallsPerPlayer": 10,
   "spawnMode": "random",
+  "goalDistance": "medium",
   "turnSeconds": 30
 }
 ```
@@ -574,6 +578,7 @@ Config = {
   maxPlayers: integer 2..8,
   wallsPerPlayer: integer 1..20,
   spawnMode: "random" | "central" | "perimeter",
+  goalDistance: "short" | "medium" | "long",
   turnSeconds: 30
 }
 
@@ -611,7 +616,7 @@ PublicGameState = ver §6
   "payload": {
     "roomCode": "AB12CD",
     "hostPlayerId": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d",
-    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "turnSeconds": 30 },
+    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
     "players": [
       { "id": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d", "name": "Ana", "colorIndex": 0, "isHost": true, "connected": true, "ghost": false }
     ],
@@ -635,7 +640,7 @@ PublicGameState = ver §6
   "payload": {
     "roomCode": "AB12CD",
     "hostPlayerId": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d",
-    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "turnSeconds": 30 },
+    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
     "players": [
       { "id": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d", "name": "Ana", "colorIndex": 0, "isHost": true, "connected": true, "ghost": false },
       { "id": "2b7c9d10-3f4a-4b5c-8d6e-7f8091a2b3c4", "name": "Luis", "colorIndex": 1, "isHost": false, "connected": true, "ghost": false }
@@ -676,7 +681,7 @@ Si el host la envía, se difunde `server.roomUpdate` con el snapshot completo de
   "payload": {
     "roomCode": "AB12CD",
     "gameId": "5d0f1e2a-3b4c-4d5e-8f90-1a2b3c4d5e6f",
-    "config": { "size": 16, "maxPlayers": 4, "wallsPerPlayer": 8, "spawnMode": "random", "turnSeconds": 30 },
+    "config": { "size": 16, "maxPlayers": 4, "wallsPerPlayer": 8, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
     "state": { }
   }
 }
@@ -754,7 +759,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
   "payload": {
     "position": 1,
     "queueSize": 1,
-    "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "turnSeconds": 30 }
+    "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
   }
 }
 ```
@@ -771,7 +776,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
       "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
       "6d2e3f4a-5b6c-4d7e-8f90-1a2b3c4d5e6f"
     ],
-    "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "turnSeconds": 30 }
+    "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
   }
 }
 ```
@@ -825,7 +830,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
   "payload": {
     "roomCode": "AB12CD",
     "hostPlayerId": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d",
-    "config": { "size": 16, "maxPlayers": 4, "wallsPerPlayer": 8, "spawnMode": "random", "turnSeconds": 30 },
+    "config": { "size": 16, "maxPlayers": 4, "wallsPerPlayer": 8, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
     "players": [
       { "id": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d", "name": "Ana", "colorIndex": 0, "isHost": true, "connected": true, "ghost": false },
       { "id": "2b7c9d10-3f4a-4b5c-8d6e-7f8091a2b3c4", "name": "Luis", "colorIndex": 1, "isHost": false, "connected": true, "ghost": false }
@@ -889,7 +894,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
 | `INVALID_ORIENTATION` | Orientación distinta de `H` o `V`. |
 | `INVALID_COORDINATES` | Coordenadas no enteras o fuera del rango de anclas. |
 | `WALL_OUT_OF_BOUNDS` | Pared sobre el borde o fuera del tablero. |
-| `WALL_OVERLAP` | Pared de la misma orientación ya colocada en el mismo ancla. |
+| `WALL_OVERLAP` | Pared de la misma orientación que comparte al menos una arista con otra ya colocada; incluye el ancla idéntica y el solape parcial. |
 | `NO_WALLS_LEFT` | El jugador no tiene paredes restantes. |
 | `PATH_BLOCKED` | La pared dejaría a algún jugador activo sin camino a su meta. |
 | `REMATCH_NOT_AVAILABLE` | Revancha solicitada fuera de `finished`. |
@@ -945,7 +950,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
   "turnNumber": 7,
   "status": "playing",
   "winnerId": null,
-  "config": { "size": 16, "maxPlayers": 4, "wallsPerPlayer": 8, "spawnMode": "random", "turnSeconds": 30 }
+  "config": { "size": 16, "maxPlayers": 4, "wallsPerPlayer": 8, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
 }
 ```
 
@@ -982,7 +987,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
 - `x` = columna, `y` = fila, ambas 0..size-1.
 - Pared horizontal `H` en ancla `(x,y)`: bloquea el paso entre `(x,y)` y `(x,y+1)`. Válida para `x` 0..size-2, `y` 0..size-2.
 - Pared vertical `V` en ancla `(x,y)`: bloquea el paso entre `(x,y)` y `(x+1,y)`. Válida para `x` 0..size-2, `y` 0..size-2.
-- Una `H` y una `V` en la misma ancla pueden cruzarse; solo se considera solapamiento si coinciden orientación y ancla.
+- Una `H` y una `V` en la misma ancla se cruzan físicamente y el motor las rechaza con `WALL_CROSS`; el protocolo lo expone como `INVALID_WALL`. Dos paredes de la misma orientación se solapan si comparten al menos una arista.
 - Meta: `top` = fila 0, `bottom` = fila size-1, `left` = columna 0, `right` = columna size-1. `index` repite el valor de fila/columna de la meta. Si la meta no está en un borde, `side = any`, `index = 0` y `x`/`y` identifican la celda interior.
 
 ### 6.4 Qué NO se envía
@@ -1476,7 +1481,7 @@ El motor nunca debe lanzar excepciones por acciones ilegales; devuelve `ok:false
 
 - `setGhost(playerId, true)` debe hacer la celda transitable y excluir al jugador del bloqueo de ocupación y de los requisitos de camino.
 - `setGhost(playerId, false)` debe reinsertar la ficha; si la celda está ocupada, el servidor puede pedir al motor una celda libre determinista o resolverlo antes de llamar.
-- `spawnMode` y la asignación de spawns/metas son responsabilidad del motor, usando `colorIndex` y `config`; deben ser deterministas con la semilla inyectada.
+- `spawnMode`, `goalDistance` y la asignación de spawns/metas son responsabilidad del motor, usando `colorIndex` y `config`; deben ser deterministas con la semilla inyectada.
 - Los fantasmas conservan `wallsLeft` y sus paredes; no se eliminan del estado público.
 - `getLegalMoves(playerId, {simple:true})` se usa para el auto-move por timeout; `getLegalMoves` sin opciones incluye los movimientos heredados.
 - El motor debe exponer `goal` en el estado público según §6 para que el cliente pueda renderizar la meta sin duplicar reglas.

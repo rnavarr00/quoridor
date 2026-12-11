@@ -298,7 +298,7 @@ Los archivos de texto usan finales de lÃ­nea LF.
 ## 2026-12-02 - Inicio mÃ¡s aireado y ajustes de partida mÃ¡s visuales
 
 - **PeticiÃ³n:** en la pantalla de inicio separar un poco la botonera para que no se vea tan saturada; en la pantalla de ajustes de partida eliminar texto innecesario, como el temporizador por turno cuando no es modificable, y hacer la configuraciÃ³n mÃ¡s visual y prÃ¡ctica, mostrando las paredes de forma vertical una al lado de la otra.
-- **SoluciÃ³n/respuesta:** se aumentÃ³ el espacio y el tamaÃ±o tÃ¡ctil de las acciones principales de home en styles.css. En crear/local/lobby se simplificaron etiquetas, se retirÃ³ la ayuda redundante y el bloque no editable de temporizador, y se aÃ±adiÃ³ un selector visual de paredes (.wall-picker) con barras verticales clicables sincronizadas con el ange accesible oculto visualmente. ui.js renderiza y sincroniza los pickers, mantiene validaciÃ³n/envÃ­o existente y reutiliza la lÃ³gica de configuraciÃ³n. Se actualizÃ³ docs/ui.md.
+- **SoluciÃ³n/respuesta:** se aumentÃ³ el espacio y el tamaÃ±o tÃ¡ctil de las acciones principales de home en styles.css. En crear/local/lobby se simplificaron etiquetas, se retirÃ³ la ayuda redundante y el bloque no editable de temporizador, y se aÃ±adiÃ³ un selector visual de paredes (.wall-picker) con barras verticales clicables sincronizadas con el rango accesible oculto visualmente. ui.js renderiza y sincroniza los pickers, mantiene validaciÃ³n/envÃ­o existente y reutiliza la lÃ³gica de configuraciÃ³n. Se actualizÃ³ docs/ui.md.
 - **Tareas derivadas:**
   - [ ] Verificar visualmente en navegador el espaciado de la home y el selector de paredes en crear/local/lobby, en escritorio y mÃ³vil.
 
@@ -447,3 +447,21 @@ Los archivos de texto usan finales de lÃ­nea LF.
 - **Solución/respuesta:** `piece-turn-pulse` vuelve a usar `transform: translate(-50%, -50%) scale(...)` para que la escala se aplique sobre la ficha ya centrada; `.board__piece` pasa a `transition: transform`. Se actualizó `docs/ui.md`.
 - **Tareas derivadas:**
   - [ ] Verificar que la ficha del turno crece y decrece centrada en su celda y vuelve a escala 1 al cambiar de turno.
+
+## 2026-12-04 - Precedencia documental y criterio compartido entre agentes
+
+- **Petición:** hacer que el agente de OpenCode del compañero y el propio trabajen con las mismas reglas; importar su método de trabajo y aclarar qué manda cuando la documentación y el código discrepan.
+- **Solución/respuesta:** se recibió un informe del agente del compañero, se contrastó con el código y se descartaron dos falsos positivos: `CAMPING_MUST_MOVE` es el código externo que produce `ENGINE_ERROR_MAP` para `CAMPING_FORCED_MOVE`, y `.gitattributes` tiene 0 CR (no 6). Se añadió a `AGENTS.md` el mapa de precedencia (contrato para motor y spawns, `ENGINE_ERROR_MAP` para protocolo, código para UI), la política de subagentes y el bloque de verificación, y se acotó la regla de registro para modo Plan o petición que prohíba tocar `docs/`. Se corrigieron `docs/network.md` (`WALL_OVERLAP` por arista compartida y `WALL_CROSS` para H y V en la misma ancla), `docs/ui.md` (los módulos de presentación ya existen) y `docs/spawns.md` (I13–I15 ya se cumplen en `src/core/spawn.js`). Se eliminó el archivo temporal `agent-handoff.md`. `npm test` pasa 56/56, `npm run check`, `git diff --check` y la comprobación de CR (0) pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en una partida real que una H y una V en la misma ancla se rechazan y que dos paredes con arista compartida también.
+  - [ ] Revisar si quedan más instantáneas caducadas en `docs/` (estado de módulos, invariantes ya implementadas).
+
+## 2026-12-04 - Distancia de meta configurable y ayuda sin teclado
+
+- **Petición:** quitar la explicación de teclado del panel "Cómo jugar" sin perder la navegación accesible; añadir un selector Corta/Media/Larga junto a las paredes en crear sala, lobby y partida local; recordar la última elección local; persistir la elección en salas y revancha; y corregir el texto obsoleto del temporizador y del camping.
+- **Solución/respuesta:** se añadió `goalDistance: 'short' | 'medium' | 'long'` con `medium` por defecto y factores 0,45/0,60/0,80, clamp `2..2*(size-1)`. `spawn.js` mantiene los reintentos de spawns y aplica un fallback direccional (corta solo alarga, larga solo acorta, media simétrico), además de la invariante I17: ninguna meta es alcanzable desde su spawn en un único movimiento legal, incluidos movimientos compartidos y saltos. El servidor valida y conserva el campo en lobby, partida y revancha, y `resetConfig` vuelve a `medium`. La UI añade el selector en las tres configuraciones, divide la fila ancha de paredes en dos grupos que se apilan en móvil y guarda la elección local en `quoridor.prefs.localGoalDistance`. Se eliminó la sección "Teclado" del panel de ayuda (las teclas siguen activas), se corrigieron camping y temporizador, y se actualizaron `rules.md` (incluido el código documentado `INVALID_CONFIG` para configuración inválida), `spawns.md` (fórmula por preset, fallback direccional e I17), `network.md` y `ui.md`. `npm test` pasa 60/60, `npm run check`, `node --check` de los JS tocados, `git diff --check` y la comprobación de CR (0) pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en navegador escritorio que Paredes y Distancia de meta comparten fila y que el contenedor de paredes conserva todas las barras visibles.
+  - [ ] Verificar en móvil que ambos grupos se apilan y que el selector no rompe el ancho del formulario.
+  - [ ] Probar en local que la distancia elegida se recuerda al salir y volver a entrar, y en online que se conserva tras revancha.
+

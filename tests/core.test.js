@@ -21,13 +21,21 @@ import {
   validateConfig,
   PLAYER_COLORS as CORE_PLAYER_COLORS,
 } from '../src/core/index.js';
-import { colorHex, colorVar, PLAYER_COLORS, PLAYER_COLOR_NAMES } from '../public/js/state.js';
+import {
+  colorHex,
+  colorVar,
+  configSummary,
+  PLAYER_COLORS,
+  PLAYER_COLOR_NAMES,
+  sanitizeConfig,
+} from '../public/js/state.js';
 
 const CONFIG = {
   size: 8,
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
+  goalDistance: 'medium',
   turnSeconds: 30,
 };
 
@@ -311,6 +319,80 @@ test('generación de spawns invariantes en todos los tamaños y modos', () => {
       }
     }
   }
+});
+
+test('distancia de meta: presets corta, media y larga', () => {
+  const expected = {
+    short: [4, 4, 5, 5, 5, 6, 6, 7, 7],
+    medium: [5, 5, 6, 7, 7, 8, 8, 9, 10],
+    long: [6, 7, 8, 9, 10, 10, 11, 12, 13],
+  };
+  for (const [preset, values] of Object.entries(expected)) {
+    values.forEach((value, index) => {
+      assert.equal(goalDistance(8 + index, preset), value);
+    });
+  }
+  assert.equal(goalDistance(9), 5);
+  assert.throws(() => goalDistance(9, 'huge'), /UNKNOWN_GOAL_DISTANCE/);
+});
+
+test('spawns respetan la distancia elegida y bloquean la victoria en el primer movimiento', () => {
+  for (const preset of ['short', 'medium', 'long']) {
+    for (const size of [8, 9, 12, 16]) {
+      for (const mode of SPAWN_MODES) {
+        for (const playerCount of [2, 4, 8]) {
+          const seed = size * 10000 + playerCount * 100 + mode.length * 10 + preset.length;
+          const result = generateSpawnsAndGoals({
+            size,
+            playerCount,
+            mode,
+            goalDistance: preset,
+            rng: mulberry32(seed),
+            seed,
+            maxAttempts: 64,
+            nodeBudget: 50000,
+          });
+          const base = goalDistance(size, preset);
+          if (preset === 'short') assert.ok(result.meta.goalDistance >= base);
+          if (preset === 'long') assert.ok(result.meta.goalDistance <= base);
+          assert.equal(result.meta.relaxed, result.meta.goalDistance !== base);
+          assert.equal(new Set(result.goals.map(cellKey)).size, playerCount);
+          assert.equal(new Set(result.spawns.map(cellKey)).size, playerCount);
+
+          const state = {
+            config: { size },
+            walls: [],
+            players: result.spawns.map((pos, index) => ({
+              id: `spawn-${index}`,
+              pos,
+              colorIndex: index,
+              ghost: false,
+              connected: true,
+            })),
+            status: 'playing',
+            turnPlayerId: null,
+          };
+          for (let index = 0; index < playerCount; index += 1) {
+            const goalKey = cellKey(result.goals[index]);
+            assert.equal(manhattan(result.spawns[index], result.goals[index]), result.meta.goalDistance);
+            assert.ok(
+              !computeLegalMoves(state, `spawn-${index}`).some((move) => cellKey(move.to) === goalKey),
+              `${preset}/${size}/${mode}/${playerCount}: la meta ${index} es alcanzable en el primer movimiento`,
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
+test('el estado del cliente normaliza y resume la distancia de meta', () => {
+  assert.equal(sanitizeConfig({ goalDistance: 'short' }).goalDistance, 'short');
+  assert.equal(sanitizeConfig({ goalDistance: 'huge' }).goalDistance, 'medium');
+  assert.match(
+    configSummary({ size: 9, maxPlayers: 2, wallsPerPlayer: 10, spawnMode: 'random', goalDistance: 'long' }),
+    /Meta Larga/,
+  );
 });
 
 test('central usa las posiciones 2 y 4 de cada lado del cuadrado central', () => {
@@ -636,6 +718,7 @@ test('la configuración exige al menos una pared por jugador', () => {
     maxPlayers: 2,
     wallsPerPlayer: 1,
     spawnMode: 'random',
+    goalDistance: 'medium',
     turnSeconds: 30,
   };
   assert.equal(validateConfig(base).ok, true);
@@ -643,6 +726,14 @@ test('la configuración exige al menos una pared por jugador', () => {
   assert.equal(result.ok, false);
   assert.equal(result.code, 'INVALID_CONFIG');
   assert.match(result.message, /entre 1 y 20/);
+});
+
+test('la configuración valida la distancia de meta', () => {
+  assert.equal(validateConfig({ ...CONFIG, goalDistance: 'short' }).ok, true);
+  assert.equal(validateConfig({ ...CONFIG, goalDistance: 'long' }).ok, true);
+  const result = validateConfig({ ...CONFIG, goalDistance: 'huge' });
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'INVALID_CONFIG');
 });
 
 test('paleta de jugadores ofrece 8 colores diferenciados y accesibles', () => {

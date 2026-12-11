@@ -709,6 +709,20 @@ select.field__input {
   grid-column: 1 / -1;
 }
 
+.field__split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(140px, 0.34fr);
+  gap: var(--space-4);
+  align-items: start;
+  min-inline-size: 0;
+}
+
+@media (max-width: 640px) {
+  .field__split {
+    grid-template-columns: 1fr;
+  }
+}
+
 .form-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

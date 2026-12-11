@@ -257,6 +257,7 @@ export class Room {
       maxPlayers: Math.max(4, this.players.size),
       wallsPerPlayer: 10,
       spawnMode: 'random',
+      goalDistance: 'medium',
       turnSeconds: TURN_SECONDS,
     };
     this.touch();
@@ -286,6 +287,7 @@ export class Room {
         size: config.size,
         playerCount: active.length,
         mode: config.spawnMode,
+        goalDistance: config.goalDistance,
         rng,
         seed,
         maxAttempts: 64,

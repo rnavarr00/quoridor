@@ -1,5 +1,11 @@
 import crypto from 'node:crypto';
-import { DEFAULT_CONFIG, ROOM_CODE_ALPHABET, ROOM_CODE_REGEX, SPAWN_MODES } from '../src/core/constants.js';
+import {
+  DEFAULT_CONFIG,
+  GOAL_DISTANCE_MODES,
+  ROOM_CODE_ALPHABET,
+  ROOM_CODE_REGEX,
+  SPAWN_MODES,
+} from '../src/core/constants.js';
 
 export const PROTOCOL_VERSION = '1.0';
 export const TURN_SECONDS = 30;
@@ -196,7 +202,7 @@ export function secureCompare(a, b) {
   return crypto.timingSafeEqual(left, right);
 }
 
-const CONFIG_FIELDS = new Set(['size', 'maxPlayers', 'wallsPerPlayer', 'spawnMode', 'turnSeconds']);
+const CONFIG_FIELDS = new Set(['size', 'maxPlayers', 'wallsPerPlayer', 'spawnMode', 'goalDistance', 'turnSeconds']);
 const FORBIDDEN_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
 export function validateConfig(input = {}, options = {}) {
@@ -225,6 +231,7 @@ export function validateConfig(input = {}, options = {}) {
     maxPlayers: base.maxPlayers,
     wallsPerPlayer: base.wallsPerPlayer,
     spawnMode: base.spawnMode,
+    goalDistance: base.goalDistance,
     turnSeconds: base.turnSeconds,
   };
 
@@ -254,6 +261,12 @@ export function validateConfig(input = {}, options = {}) {
       return { ok: false, code: 'INVALID_CONFIG', message: 'spawnMode debe ser random, central o perimeter.' };
     }
     config.spawnMode = input.spawnMode;
+  }
+  if (Object.hasOwn(input, 'goalDistance')) {
+    if (typeof input.goalDistance !== 'string' || !GOAL_DISTANCE_MODES.includes(input.goalDistance)) {
+      return { ok: false, code: 'INVALID_CONFIG', message: 'goalDistance debe ser short, medium o long.' };
+    }
+    config.goalDistance = input.goalDistance;
   }
   if (Object.hasOwn(input, 'turnSeconds')) {
     if (!Number.isInteger(input.turnSeconds) || input.turnSeconds !== TURN_SECONDS) {

@@ -8,10 +8,11 @@ Resumen para el subagente de código; las secciones siguientes lo desarrollan.
 - Modos de spawn: `random`, `central`, `perimeter`.
 - `central`: cuadrado central de 4x4 en tableros pares y de 5x5 en tableros impares; spawns en las posiciones 2 y 4 de cada lado.
 - `perimeter`: spawns en el borde sin esquinas, repartidos de forma uniforme por el anillo de borde (separaciones consecutivas con diferencia máxima de 1 celda).
-- Distancia común al 60 por ciento: `D = clamp(round(0.6 * size), 2, 2*(size-1))`, medida con Manhattan.
+- Distancia común según `goalDistance`: `short` usa factor `0.45`, `medium` `0.6` (default) y `long` `0.8`; `D = clamp(round(factor * size), 2, 2*(size-1))`, medida con Manhattan.
 - RNG determinista `mulberry32(seed)` inyectado; sin semilla se usa `Math.random` y `seed: null`.
 - Exclusión global: `goals ∩ spawns = ∅` y goals distintos entre sí.
 - Sin alineación: el goal de cada jugador no comparte fila ni columna con su spawn.
+- Sin victoria en el primer movimiento: ninguna meta es alcanzable desde su spawn con un único movimiento legal, incluidos movimientos compartidos y saltos.
 - Backtracking con MRV dinámico por nivel; reproducible para una misma `seed`.
 
 Documento de diseño implementable para la generación de posiciones iniciales (`spawns`) y objetivos (`goals`) de una partida de Quoridor de 2 a 8 jugadores sobre un tablero cuadrado.
@@ -67,8 +68,9 @@ Toda salida válida del generador cumple:
 | I14 | En cada paso del muestreo, `j = i + min(span - 1, floor(rng() * span))` con `span = |pool| - i`, de modo que `i <= j < |pool|` incluso si un RNG a medida devuelve exactamente `1`. |
 | I15 | `DEFAULT_MAX_ATTEMPTS = 32` es una constante nombrada y `maxAttempts` toma ese valor por defecto; `nodeBudget` se valida y normaliza a entero `> 0` (por defecto `DEFAULT_NODE_BUDGET = 20000`). La ruta por defecto no lanza `INVALID_ATTEMPTS`. |
 | I16 | Ningún goal comparte fila ni columna con su spawn: `goal_i.r != spawn_i.r` y `goal_i.c != spawn_i.c` para todo `i`. |
+| I17 | Ningún goal es alcanzable desde su spawn en un único movimiento legal con el tablero sin paredes, incluidos movimientos compartidos y saltos: `goal_i ∉ movimientos_legales(spawn_i)`. |
 
-Las restricciones de modo se aplican a los **spawns**. Los goals solo están sujetos a I4, I6, I7, I8 e I16. Un goal puede estar fuera de la zona central o no pertenecer al perímetro, pero nunca en la misma fila o columna que su spawn.
+Las restricciones de modo se aplican a los **spawns**. Los goals solo están sujetos a I4, I6, I7, I8, I16 e I17. Un goal puede estar fuera de la zona central o no pertenecer al perímetro, pero nunca en la misma fila o columna que su spawn ni a un movimiento de él.
 
 ### 1.3 Fuera de alcance
 
@@ -85,7 +87,7 @@ La sección 8 describe cómo el llamador puede asignar esos elementos de forma d
 
 ### 1.4 Invariantes verificables del muestreo y los presupuestos
 
-I13, I14 e I15 son comprobables directamente sobre el código y constituyen el contrato exacto que la implementación debe cumplir; en el estado actual de `src/core/spawn.js` todavía no se satisfacen y se aplicarán en una corrección posterior:
+I13, I14 e I15 son comprobables directamente sobre el código y constituyen el contrato exacto que la implementación debe cumplir; `src/core/spawn.js` ya los satisface:
 
 - Verificación de I13: con `count = -1`, `1.5`, `NaN` o `undefined`, `sampleWithoutReplacement` lanza `INSUFFICIENT_CANDIDATES` sin consumir RNG; con `count = 0` devuelve `[]` sin consumir RNG.
 - Verificación de I14: con un RNG que devuelve siempre `1`, el índice calculado es `pool.length - 1` en el primer paso y sigue dentro de `[i, pool.length)` en todos los pasos; no se produce `undefined` ni desbordamiento.
@@ -99,10 +101,12 @@ Estos tres invariantes se comprueban en el helper de muestreo y en la normalizac
 
 ### 2.1 Fórmula
 
-Para un tablero de lado `size`, la distancia Manhattan objetivo base es:
+La distancia Manhattan objetivo base depende del preset `goalDistance`:
 
 ```text
-D = clamp(round(0.6 * size), 2, 2 * (size - 1))
+D_short  = clamp(round(0.45 * size), 2, 2 * (size - 1))
+D_medium = clamp(round(0.60 * size), 2, 2 * (size - 1))
+D_long   = clamp(round(0.80 * size), 2, 2 * (size - 1))
 ```
 
 donde:
@@ -112,46 +116,30 @@ clamp(x, lo, hi) = min(hi, max(lo, x))
 round(x)         = Math.round(x)   // redondeo al entero más cercano
 ```
 
-En el rango `8..16` el clamp inferior nunca actúa, porque `round(0.6*size) >= 5`. El clamp superior tampoco actúa, porque para `size >= 5` se cumple `0.6*size <= 2*size-2`. Aun así se mantiene el clamp para que la fórmula sea segura fuera del rango nominal.
+`medium` es el valor por defecto y conserva la fórmula histórica. El clamp inferior y superior se mantiene para que la fórmula sea segura fuera del rango nominal.
 
 `D` debe ser un entero. En el rango `8..16` no aparecen empates exactos de `.5`, por lo que el redondeo es estable.
 
 ### 2.2 Tabla para `size = 8..16`
 
-| `size` | `0.6*size` | `round` | `D` | `2*(size-1)` | Cuadrado central `lo..hi` | Celdas perímetro | Celdas del diamante teórico |
-|---|---:|---:|---:|---:|---|---:|---:|
-| 8 | 4.8 | 5 | 5 | 14 | 2..5 | 24 | 61 |
-| 9 | 5.4 | 5 | 5 | 16 | 2..6 | 28 | 61 |
-| 10 | 6.0 | 6 | 6 | 18 | 3..6 | 32 | 85 |
-| 11 | 6.6 | 7 | 7 | 20 | 3..7 | 36 | 113 |
-| 12 | 7.2 | 7 | 7 | 22 | 4..7 | 40 | 113 |
-| 13 | 7.8 | 8 | 8 | 24 | 4..8 | 44 | 145 |
-| 14 | 8.4 | 8 | 8 | 26 | 5..8 | 48 | 145 |
-| 15 | 9.0 | 9 | 9 | 28 | 5..9 | 52 | 181 |
-| 16 | 9.6 | 10 | 10 | 30 | 6..9 | 56 | 221 |
-
-Ejemplos focales de la fórmula canónica `D = clamp(round(0.6 * size), 2, 2*(size-1))` con `d1` Manhattan:
-
-| `size` | `0.6 * size` | `round` | `D` |
-|---:|---:|---:|---:|
-| 8 | 4.8 | 5 | 5 |
-| 9 | 5.4 | 5 | 5 |
-| 12 | 7.2 | 7 | 7 |
-| 16 | 9.6 | 10 | 10 |
-
-Notas:
-
-- `side = size % 2 === 0 ? 4 : 5`.
-- `lo = floor((size - side) / 2)` y `hi = lo + side - 1`.
-- La zona central es inclusiva en ambos extremos: `lo <= r <= hi` y `lo <= c <= hi`; en tableros pares mide 4x4 y en impares 5x5, centrado exactamente.
-- "Celdas del diamante teórico" es `1 + 2*D*(D+1)`, el número de celdas a distancia Manhattan exactamente `D` en una cuadrícula infinita. En tableros finitos y cerca de bordes hay menos celdas.
-- "Celdas perímetro" es `4*size - 8`: borde completo menos las 4 esquinas.
+| `size` | `short` (0.45) | `medium` (0.60) | `long` (0.80) | `2*(size-1)` |
+|---:|---:|---:|---:|---:|
+| 8 | 4 | 5 | 6 | 14 |
+| 9 | 4 | 5 | 7 | 16 |
+| 10 | 5 | 6 | 8 | 18 |
+| 11 | 5 | 7 | 9 | 20 |
+| 12 | 5 | 7 | 10 | 22 |
+| 13 | 6 | 8 | 10 | 24 |
+| 14 | 6 | 8 | 11 | 26 |
+| 15 | 7 | 9 | 12 | 28 |
+| 16 | 7 | 10 | 13 | 30 |
 
 ### 2.3 Propiedades de `D`
 
 - Todos los jugadores comparten el mismo `D` en una generación concreta.
-- `D` no depende de `n` ni de `mode`.
+- `D` no depende de `n` ni de `mode`; sí depende de `size` y del preset `goalDistance`.
 - El fallback puede cambiar `D` a `D'`, pero nunca deja de ser común a todos los jugadores.
+- El fallback es direccional: `short` solo alarga (`D' >= D`), `long` solo acorta (`D' <= D`) y `medium` alterna hacia abajo y hacia arriba.
 - `D` se elige antes de asignar goals.
 
 ---
@@ -486,7 +474,7 @@ Propiedades:
 - I14: `Math.min(span - 1, floor(rng() * span))` garantiza `i <= j < |pool|` aunque un RNG a medida devuelva exactamente `1`; sin el `min`, `j` valdría `|pool|` y se introduciría `undefined`;
 - coste temporal `O(|universe| + count)`, espacial `O(|universe|)`.
 
-El contrato de I13 e I14 es verificable y se detalla en la sección 1.4; la implementación actual de `src/core/spawn.js` debe ajustarse a él.
+El contrato de I13 e I14 es verificable y se detalla en la sección 1.4; `src/core/spawn.js` lo cumple.
 
 ---
 
@@ -502,10 +490,11 @@ G_i = { g celda válida :
         y g.r != spawn_i.r
         y g.c != spawn_i.c
         y g ∉ S
+        y g ∉ R_i
         y g no está asignada a otro jugador }
 ```
 
-La condición `g ∉ S` implementa I7 y es global: un goal no puede coincidir con el spawn de ningún jugador, ni siquiera con el de otro. Las condiciones `g.r != spawn_i.r` y `g.c != spawn_i.c` implementan I16 y excluyen las celdas rectas (misma fila o columna) del spawn. La condición "no asignada a otro jugador" implementa I6 y se controla dinámicamente durante la búsqueda.
+`S` es el conjunto global de spawns. `R_i` es el conjunto de celdas alcanzables por el jugador `i` en un único movimiento legal desde su spawn, con el tablero sin paredes y con todos los jugadores en sus spawns; se calcula con la misma función de movimientos compartidos que usa el motor, de modo que incluye herencia y saltos. La condición `g ∉ S` implementa I7 y es global: un goal no puede coincidir con el spawn de ningún jugador, ni siquiera con el de otro. Las condiciones `g.r != spawn_i.r` y `g.c != spawn_i.c` implementan I16 y excluyen las celdas rectas (misma fila o columna) del spawn. La condición `g ∉ R_i` implementa I17. La condición "no asignada a otro jugador" implementa I6 y se controla dinámicamente durante la búsqueda.
 
 El objetivo es encontrar una asignación inyectiva `i -> goal_i ∈ G_i` para todos los jugadores, con el mismo `D_eff`.
 
@@ -534,7 +523,8 @@ function assignGoals(
   distance: number,
   size: number,
   nodeBudget: number,
-  rng: () => number
+  rng: () => number,
+  forbiddenByPlayer: readonly Set<string>[]
 ): GoalAssignment {
   const n = spawns.length;
   const spawnSet = new Set(spawns.map(cellKey));
@@ -543,7 +533,8 @@ function assignGoals(
   for (let i = 0; i < n; i++) {
     const cells = cellsAtDistance(spawns[i], distance, size)
       .filter((cell) => cell[0] !== spawns[i][0] && cell[1] !== spawns[i][1])
-      .filter((cell) => !spawnSet.has(cellKey(cell)));
+      .filter((cell) => !spawnSet.has(cellKey(cell)))
+      .filter((cell) => !forbiddenByPlayer[i].has(cellKey(cell)));
     if (cells.length === 0) return { status: 'fail' };
     candidates.push(sampleWithoutReplacement(cells, cells.length, rng));
   }
@@ -600,6 +591,7 @@ Detalles:
 
 - El filtro de fila/columna descarta cualquier goal recto respecto a su spawn antes de barajar; así ningún candidato viola I16.
 - `spawnSet` excluye todos los spawns antes de empezar; así ningún candidato viola I7.
+- `forbiddenByPlayer[i]` contiene las celdas alcanzables en un movimiento legal desde el spawn `i` con el tablero sin paredes; así ningún candidato viola I17.
 - `used` garantiza I6 en cada rama y se aplica también al filtrar opciones al recalcular MRV.
 - MRV se recalcula en cada llamada a `search` usando `remaining` y `used`; no existe un `order` precalculado. El desempate por índice de `player` más bajo evita ambigüedad.
 - Si algún jugador pendiente se queda sin opciones libres, la rama se descarta de inmediato (`return false`).
@@ -608,13 +600,31 @@ Detalles:
 
 ### 5.3 Fallback de distancia
 
-Si con la `D` base no existe asignación completa (o se agota el presupuesto), se prueban otras distancias comunes manteniendo siempre la misma para todos los jugadores. El orden es determinista: `D`, `D-1`, `D+1`, `D-2`, `D+2`, ... dentro de `[2, 2*(size-1)]`. Las distancias fuera del rango se omiten.
+Si con la `D` base no existe asignación completa (o se agota el presupuesto), se prueban otras distancias comunes manteniendo siempre la misma para todos los jugadores. El orden depende de `goalDistance`:
+
+- `short`: `D`, `D+1`, `D+2`, ... hasta `2*(size-1)`; solo alarga.
+- `long`: `D`, `D-1`, `D-2`, ... hasta `2`; solo acorta.
+- `medium`: `D`, `D-1`, `D+1`, `D-2`, `D+2`, ... simétrico.
+
+Las distancias fuera de `[2, 2*(size-1)]` se omiten.
 
 ```ts
-function* distanceOrder(base: number, size: number): Generator<number> {
+function* distanceOrder(
+  base: number,
+  size: number,
+  preset: GoalDistance
+): Generator<number> {
   const lo = 2;
   const hi = 2 * (size - 1);
   yield base;
+  if (preset === 'short') {
+    for (let d = base + 1; d <= hi; d++) yield d;
+    return;
+  }
+  if (preset === 'long') {
+    for (let d = base - 1; d >= lo; d--) yield d;
+    return;
+  }
   for (let delta = 1; delta <= hi - lo; delta++) {
     const lower = base - delta;
     if (lower >= lo) yield lower;
@@ -627,10 +637,13 @@ function assignGoalsWithFallback(
   spawns: readonly Cell[],
   baseDistance: number,
   size: number,
-  nodeBudget: number
+  nodeBudget: number,
+  preset: GoalDistance,
+  rng: () => number,
+  forbiddenByPlayer: readonly Set<string>[]
 ): { goals: Cell[]; goalDistance: number; relaxed: boolean } {
-  for (const distance of distanceOrder(baseDistance, size)) {
-    const attempt = assignGoals(spawns, distance, size, nodeBudget);
+  for (const distance of distanceOrder(baseDistance, size, preset)) {
+    const attempt = assignGoals(spawns, distance, size, nodeBudget, rng, forbiddenByPlayer);
     if (attempt.status === 'ok') {
       return {
         goals: attempt.goals!,
@@ -654,8 +667,8 @@ function assignGoalsWithFallback(
 La generación completa se intenta hasta `maxAttempts = 32` veces. Cada intento:
 
 1. muestrea `n` spawns nuevos con la misma instancia de `rng` inyectada (no se reinicia);
-2. calcula la `D` base;
-3. intenta la asignación con fallback de distancia;
+2. calcula la `D` base según `goalDistance`;
+3. intenta la asignación con fallback direccional;
 4. si tiene éxito, valida invariantes y devuelve el primer resultado válido;
 5. si la asignación falla, consume el siguiente estado del RNG y prueba otro conjunto de spawns.
 
@@ -664,24 +677,29 @@ export function generateSpawnsAndGoals({
   size,
   playerCount,
   mode,
+  goalDistance = 'medium',
   rng = Math.random,
   seed = null,
   maxAttempts = 32,
   nodeBudget = 20000,
 }: GenerateOptions): SpawnResult {
-  validateConfig(size, playerCount, mode);
+  validateConfig(size, playerCount, mode, goalDistance);
   const strategy = getSpawnStrategy(mode);
-  const baseD = baseDistance(size);
+  const baseD = baseDistance(size, goalDistance);
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     const spawns = strategy.generateCandidates(size, playerCount, rng);
+    const forbidden = firstTurnReachableByPlayer(spawns, size);
 
     try {
       const assignment = assignGoalsWithFallback(
         spawns,
         baseD,
         size,
-        nodeBudget
+        nodeBudget,
+        goalDistance,
+        rng,
+        forbidden
       );
 
       const result: SpawnResult = {
@@ -771,23 +789,33 @@ export interface GenerateOptions {
   size: number;
   playerCount: number;
   mode: SpawnMode;
+  goalDistance?: GoalDistance;
   rng?: Rng;
   seed?: number | null;
   maxAttempts?: number;
   nodeBudget?: number;
 }
 
-export function baseDistance(size: number): number {
+export type GoalDistance = 'short' | 'medium' | 'long';
+
+const FACTORS: Record<GoalDistance, number> = {
+  short: 0.45,
+  medium: 0.6,
+  long: 0.8,
+};
+
+export function baseDistance(size: number, preset: GoalDistance = 'medium'): number {
   return Math.min(
     2 * (size - 1),
-    Math.max(2, Math.round(0.6 * size))
+    Math.max(2, Math.round(FACTORS[preset] * size))
   );
 }
 
 function validateConfig(
   size: number,
   playerCount: number,
-  mode: SpawnMode
+  mode: SpawnMode,
+  goalDistance: GoalDistance
 ): void {
   if (!Number.isInteger(size) || size < 8 || size > 16) {
     throw new InvalidConfigError('INVALID_SIZE', { size });
@@ -801,6 +829,9 @@ function validateConfig(
   }
   if (mode !== 'random' && mode !== 'central' && mode !== 'perimeter') {
     throw new InvalidConfigError('UNKNOWN_MODE', { mode });
+  }
+  if (goalDistance !== 'short' && goalDistance !== 'medium' && goalDistance !== 'long') {
+    throw new InvalidConfigError('UNKNOWN_GOAL_DISTANCE', { goalDistance });
   }
 }
 ```
@@ -819,17 +850,18 @@ La ruta por defecto no lanza `INVALID_ATTEMPTS`; ese código no forma parte del 
 ### 6.2 Flujo completo
 
 ```text
-generateSpawnsAndGoals({size, playerCount, mode, rng, seed, maxAttempts, nodeBudget}):
-  validar size, playerCount y mode
+generateSpawnsAndGoals({size, playerCount, mode, goalDistance, rng, seed, maxAttempts, nodeBudget}):
+  validar size, playerCount, mode y goalDistance
   strategy = getSpawnStrategy(mode)
-  D_base = clamp(round(0.6 * size), 2, 2*(size-1))
+  D_base = clamp(round(factor(goalDistance) * size), 2, 2*(size-1))
 
   para attempt = 1 .. maxAttempts:
     spawns = strategy.generateCandidates(size, playerCount, rng)
     comprobar estructura de spawns (longitud, celdas válidas, unicidad, modo)
+    R_i = movimientos legales de cada spawn (tablero sin paredes, movimientos compartidos)
 
     intentar:
-      asignacion = assignGoalsWithFallback(spawns, D_base, size, nodeBudget)
+      asignacion = assignGoalsWithFallback(spawns, D_base, size, nodeBudget, goalDistance, rng, R_i)
       resultado = {
         spawns,
         goals: asignacion.goals,
@@ -840,7 +872,7 @@ generateSpawnsAndGoals({size, playerCount, mode, rng, seed, maxAttempts, nodeBud
           relaxed: asignacion.goalDistance != D_base
         }
       }
-      validateResult(resultado, size, mode)   // I1-I12, I16; I13-I15 por contrato (ver 1.4)
+      validateResult(resultado, size, mode)   // I1-I12, I16-I17; I13-I15 por contrato (ver 1.4)
       devolver resultado
     capturar error:
       si código == INSUFFICIENT_CANDIDATES: propagar
@@ -869,8 +901,9 @@ generateSpawnsAndGoals({size, playerCount, mode, rng, seed, maxAttempts, nodeBud
 | I11 | Si `mode === 'central'`, cada spawn pertenece a `centralSideCells(size)`. |
 | I12 | Se garantiza por construcción: la estrategia `random` muestrea uniformemente sobre todo el tablero. No es verificable sobre una sola salida; se cubre con tests estadísticos y de propiedades. |
 | I16 | `goals[i].r !== spawns[i].r` y `goals[i].c !== spawns[i].c` para todo `i`. |
+| I17 | Con el tablero sin paredes y todos los jugadores en sus spawns, `goal_i` no pertenece a los movimientos legales de `spawn_i` (incluye herencia y saltos). |
 
-I13, I14 e I15 no se comprueban en `validateResult` porque afectan al helper de muestreo y a la normalización de opciones, que ocurren antes de la validación del resultado; se verifican según la sección 1.4. El conjunto completo de invariantes del generador es por tanto I1..I16.
+I13, I14 e I15 no se comprueban en `validateResult` porque afectan al helper de muestreo y a la normalización de opciones, que ocurren antes de la validación del resultado; se verifican según la sección 1.4. El conjunto completo de invariantes del generador es por tanto I1..I17.
 
 ### 6.4 Complejidad
 
@@ -880,6 +913,7 @@ I13, I14 e I15 no se comprueban en `validateResult` porque afectan al helper de 
 | Construir universo `perimeter` | `O(size)` | `O(size)` |
 | Construir universo `central` | `O(1)` | `O(1)` |
 | Selección de spawns | `O(size^2 + n)` en `random`; `O(size + n)` en `perimeter`; `O(n)` en `central` | `O(size^2)` en `random`, `O(size)` en `perimeter`, `O(1)` en `central` |
+| Movimientos legales por spawn (I17) | `O(n * size^2)` | `O(n * size^2)` |
 | Candidatos de goals | `O(n * size^2)` | `O(n * size^2)` |
 | Backtracking | `O(nodeBudget * n)` como cota superior | `O(n)` recursión + `O(n * size^2)` listas |
 | Por intento | `O(size^2 + n * size^2 + nodeBudget * n)` | `O(n * size^2)` |
@@ -937,10 +971,11 @@ export class InvalidConfigError extends Error {
 | `InvalidConfigError` | `INVALID_SIZE` | `size` no entero o fuera de `8..16`. | Rechazar la creación con `400`, toast de validación, no crear sala. |
 | `InvalidConfigError` | `INVALID_PLAYER_COUNT` | `playerCount` no entero o fuera de `2..8`. | Rechazar la creación con `400`, toast de validación, no crear sala. |
 | `InvalidConfigError` | `UNKNOWN_MODE` | `mode` no registrado en la fábrica. | Rechazar la creación con `400`, toast "modo no soportado", no crear sala. |
+| `InvalidConfigError` | `UNKNOWN_GOAL_DISTANCE` | `goalDistance` no es `short`, `medium` ni `long`. | Rechazar la creación con `400`, toast de validación, no crear sala. |
 | `SpawnGenerationError` | `INSUFFICIENT_CANDIDATES` | El universo de una estrategia tiene menos de `n` celdas. Defensivo: no ocurre en el rango nominal. | Rechazar con `422`, toast "configuración no soportada", no crear sala ni modificar estado existente. |
 | `SpawnGenerationError` | `GOAL_ASSIGNMENT_FAILED` | Ninguna distancia común del fallback produce matching para un conjunto de spawns. Interno de un intento. | Lo captura el generador para reintentar; si se expone, rechazar con `422` y toast. |
 | `SpawnGenerationError` | `RETRY_EXHAUSTED` | Se agotaron `maxAttempts` sin un resultado válido. | Rechazar con `422`, toast "no se pudo generar la partida", registrar semilla y modo; permitir reintentar con nueva semilla. |
-| `SpawnGenerationError` | `INVARIANT_VIOLATION` | La validación final detecta un fallo interno de I1-I16. | Rechazar con `500`, abortar la creación, alerta de telemetría; nunca publicar estado parcial. |
+| `SpawnGenerationError` | `INVARIANT_VIOLATION` | La validación final detecta un fallo interno de I1-I17. | Rechazar con `500`, abortar la creación, alerta de telemetría; nunca publicar estado parcial. |
 
 ### 7.3 Contrato de no mutación y RNG
 
@@ -1144,36 +1179,41 @@ Con fast-check o con bucles deterministas sobre semillas fijas, comprobar para t
 for (const size of range(8, 16)) {
   for (const n of range(2, 8)) {
     for (const mode of ['random', 'central', 'perimeter'] as const) {
-      const seed = 1000 + size * 100 + n;
-      const r1 = generateSpawnsAndGoals({
-        size, playerCount: n, mode,
-        rng: mulberry32(seed), seed,
-      });
-      const r2 = generateSpawnsAndGoals({
-        size, playerCount: n, mode,
-        rng: mulberry32(seed), seed,
-      });
+      for (const goalDistance of ['short', 'medium', 'long'] as const) {
+        const seed = 1000 + size * 100 + n;
+        const r1 = generateSpawnsAndGoals({
+          size, playerCount: n, mode, goalDistance,
+          rng: mulberry32(seed), seed,
+        });
+        const r2 = generateSpawnsAndGoals({
+          size, playerCount: n, mode, goalDistance,
+          rng: mulberry32(seed), seed,
+        });
 
-      assert.deepEqual(r1, r2);
-      assert.equal(r1.spawns.length, n);
-      assert.equal(r1.goals.length, n);
-      assert.equal(new Set(r1.spawns.map(String)).size, n);
-      assert.equal(new Set(r1.goals.map(String)).size, n);
+        assert.deepEqual(r1, r2);
+        assert.equal(r1.spawns.length, n);
+        assert.equal(r1.goals.length, n);
+        assert.equal(new Set(r1.spawns.map(String)).size, n);
+        assert.equal(new Set(r1.goals.map(String)).size, n);
 
-      const spawnSet = new Set(r1.spawns.map(String));
-      for (const goal of r1.goals) {
-        assert(!spawnSet.has(String(goal)));
-      }
+        const spawnSet = new Set(r1.spawns.map(String));
+        for (const goal of r1.goals) {
+          assert(!spawnSet.has(String(goal)));
+        }
 
-      for (let i = 0; i < n; i++) {
+        for (let i = 0; i < n; i++) {
+          assert.equal(
+            dist(r1.spawns[i], r1.goals[i]),
+            r1.meta.goalDistance
+          );
+        }
+        assert(r1.meta.goalDistance >= 2);
+        assert(r1.meta.goalDistance <= 2 * (size - 1));
         assert.equal(
-          dist(r1.spawns[i], r1.goals[i]),
-          r1.meta.goalDistance
+          r1.meta.relaxed,
+          r1.meta.goalDistance !== baseDistance(size, goalDistance)
         );
       }
-      assert(r1.meta.goalDistance >= 2);
-      assert(r1.meta.goalDistance <= 2 * (size - 1));
-      assert.equal(r1.meta.relaxed, r1.meta.goalDistance !== baseDistance(size));
     }
   }
 }
@@ -1181,7 +1221,7 @@ for (const size of range(8, 16)) {
 
 Propiedades a cubrir:
 
-1. I1-I16 para todas las combinaciones `size × n × mode` del rango nominal.
+1. I1-I17 para todas las combinaciones `size × n × mode × goalDistance` del rango nominal.
 2. Misma semilla y mismos parámetros producen resultados profundamente iguales, incluido `meta`.
 3. El RNG inyectado es la única fuente de aleatoriedad: sustituir `Math.random` por una función que lance un error y comprobar que la generación con `rng` inyectado sigue funcionando.
 4. `seed: null` con `Math.random` simulado produce `meta.seed === null` y resultados reproducibles bajo el mismo mock.

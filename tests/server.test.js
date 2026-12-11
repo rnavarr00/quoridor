@@ -401,11 +401,12 @@ test('updateConfig y resetConfig', { timeout: 10000 }, async (t) => {
 
   const watcherA = watch(a.ws);
   const watcherB = watch(b.ws);
-  send(a.ws, 'client.updateConfig', { config: { size: 16, wallsPerPlayer: 8, maxPlayers: 2 } }, 'cfg-1');
+  send(a.ws, 'client.updateConfig', { config: { size: 16, wallsPerPlayer: 8, maxPlayers: 2, goalDistance: 'short' } }, 'cfg-1');
   const updatedA = await expectMessage(watcherA, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 16);
   const updatedB = await expectMessage(watcherB, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 16);
   assert.equal(updatedA.payload.config.wallsPerPlayer, 8);
   assert.equal(updatedB.payload.config.maxPlayers, 2);
+  assert.equal(updatedB.payload.config.goalDistance, 'short');
   assert.equal(updatedB.payload.config.turnSeconds, 30);
 
   const errors = watch(b.ws);
@@ -428,11 +429,17 @@ test('updateConfig y resetConfig', { timeout: 10000 }, async (t) => {
   assert.equal(noWalls.payload.code, 'INVALID_CONFIG');
   assert.equal(ctx.app.manager.rooms.get(code).config.wallsPerPlayer, 8);
 
+  send(a.ws, 'client.updateConfig', { config: { goalDistance: 'huge' } }, 'cfg-bad-distance');
+  const badDistance = await expectMessage(errorsA, (msg) => msg.type === 'server.error' && msg.requestId === 'cfg-bad-distance');
+  assert.equal(badDistance.payload.code, 'INVALID_CONFIG');
+  assert.equal(ctx.app.manager.rooms.get(code).config.goalDistance, 'short');
+
   send(a.ws, 'client.resetConfig', {}, 'cfg-reset');
   const resetA = await expectMessage(watcherA, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 12);
   const resetB = await expectMessage(watcherB, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 12);
   assert.equal(resetA.payload.config.wallsPerPlayer, 10);
   assert.equal(resetA.payload.config.spawnMode, 'random');
+  assert.equal(resetA.payload.config.goalDistance, 'medium');
   assert.equal(resetA.payload.config.turnSeconds, 30);
   assert.equal(resetB.payload.config.maxPlayers, 4);
 });
@@ -639,9 +646,10 @@ test('rematch vuelve a lobby y conserva la configuración', { timeout: 10000 }, 
   const ctx = await setup(t);
   const a = await hello(ctx, 'Ana');
   const b = await hello(ctx, 'Luis');
-  const code = (await createRoom(a.ws, 'Ana', { size: 16, wallsPerPlayer: 8 }, 'create-rematch')).roomCode;
+  const code = (await createRoom(a.ws, 'Ana', { size: 16, wallsPerPlayer: 8, goalDistance: 'long' }, 'create-rematch')).roomCode;
   await joinRoom(b.ws, code, 'Luis', 'join-rematch');
-  await startGame(a.ws, 'start-rematch');
+  const state = await startGame(a.ws, 'start-rematch');
+  assert.equal(state.config.goalDistance, 'long');
 
   const errors = watch(a.ws);
   send(a.ws, 'client.rematch', {}, 'rematch-playing');
@@ -659,6 +667,7 @@ test('rematch vuelve a lobby y conserva la configuración', { timeout: 10000 }, 
   assert.equal(lobby.payload.status, 'lobby');
   assert.equal(lobby.payload.config.size, 16);
   assert.equal(lobby.payload.config.wallsPerPlayer, 8);
+  assert.equal(lobby.payload.config.goalDistance, 'long');
   assert.equal(lobby.payload.players.length, 1);
   assert.equal(ctx.app.manager.rooms.get(code).game, null);
 

@@ -273,6 +273,7 @@ function startLocalGame(setup) {
       size: setup.config.size,
       playerCount: players.length,
       mode: setup.config.spawnMode,
+      goalDistance: setup.config.goalDistance,
       seed: null,
     });
     engine = GameEngine.create(setup.config, players, spawns);
