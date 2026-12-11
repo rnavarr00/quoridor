@@ -812,7 +812,7 @@ Botón “Salir de la partida”:
 - **Ficha:** disco del color del jugador, sin texto ni sombra, tamaño ~70 % de la celda.
 - **Spawn:** no se muestra ninguna marca visible durante la partida.
 - **Fantasma:** opacidad 0.45, patrón diagonal, borde discontinuo, filtro de saturación reducido y badge “Fantasma” en el panel. La celda sigue siendo transitable; el `aria-label` indica “fantasma, celda transitable”.
-- **Turno activo:** anillo blanco con borde del color del jugador en turno en la ficha activa; la meta propia resalta con el color de su dueño; no animar la ficha en cada tick.
+- **Turno activo:** la ficha pulsa con una escala en `transform` (1 → 1.12 → 1, 1.6 s, infinito), sin halo ni anillo sobre la propia ficha; la meta propia resalta con el color de su dueño. Con `prefers-reduced-motion` no pulsa.
 - No usar el color como único identificador: nombre en panel, avatares con inicial y patrones opcionales.
 
 #### 7.4.4 CSS Grid del tablero
@@ -953,7 +953,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 - **Preview:** usa `--wall-color` con el color del jugador que va a colocar (fallback `--color-wall-preview`), opacidad 0.85, sin sombra fuerte; H ocupa el canal horizontal y V el vertical. La longitud visual abarca dos celdas.
 - **Pared colocada:** usa `--wall-color` derivado de `walls[H|V][].playerId` → `players[].colorIndex` (fallback `--color-wall`), con el mismo relieve, extremos redondeados y `z-index: var(--z-wall)`.
 - **Atribución:** el color identifica al autor, pero no es el único indicador: la tarjeta de cada jugador y su ficha usan el mismo color y las paredes conservan su `aria-label`.
-- **Animación:** escala/opacidad de 120–160 ms; en `prefers-reduced-motion`, aparición inmediata.
+- **Animación:** caída al sitio de ~300 ms con un giro 3D sutil y rebote (H cae sobre su borde superior, V sobre el izquierdo); en `prefers-reduced-motion`, aparición inmediata.
 - **Relación con celdas:** las paredes no deben tapar fichas ni puntos de movimiento; las fichas tienen `z-index` superior.
 - **Accesibilidad:** `aria-label` “Pared horizontal entre C4 y C5” / “Pared vertical entre D4 y E4”; las paredes colocadas son contenido estático, no botones.
 - **Responsive:** en pantallas estrechas se reduce el tamaño máximo de celda; el canal de pared se mantiene visible, aumenta a `clamp(7px, 2vmin, 11px)` y todas las pistas legales quedan visibles mientras los botones H/V inferiores fijan qué orientación se puede colocar. Los botones miden 56 px y usan el color de ficha del usuario. El área táctil se amplía con `--wall-touch-radius` sin tapar las casillas de movimiento, y el tablero se ajusta al ancho del contenedor sin scroll lateral.
@@ -964,7 +964,8 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 - Sincronización:
   - En cada `server.tick`, guardar `remainingSeconds` y el instante local de recepción.
   - Suavizar la cuenta atrás con `requestAnimationFrame` y `performance.now()`; no usar `setInterval` para animar.
-  - Si la diferencia entre la estimación local y un tick nuevo supera 1.5 s, hacer snap al valor del servidor.
+  - Si la diferencia entre la estimación local y un tick nuevo supera 0.75 s, o cambia `turnSeconds`, hacer snap al valor del servidor.
+  - En local, el auto-move lo decide `main.js` con su propio deadline; el temporizador visual usa RAF y no anuncia “Esperando al servidor”.
   - Al volver de una pestaña oculta, descartar la estimación local y esperar el siguiente tick/estado.
 - Visual:
   - Aro o barra en la tarjeta activa + número entero de segundos.
@@ -1649,7 +1650,10 @@ Reglas:
 - No usar `setInterval` para animar; el tick del servidor solo ancla el valor.
 - En pestaña oculta, `requestAnimationFrame` se pausa; al volver, sincronizar con el siguiente tick y no acumular deuda.
 - Animaciones de pared con `transform`/`opacity`; evitar animar `width`, `height`, `top`, `left` o `box-shadow` en cada frame.
-- En `prefers-reduced-motion`, eliminar animaciones no esenciales.
+- Fichas: al mover, `board.js` compara la posición anterior con la nueva y anima con FLIP + Web Animations API (`transform` desde el delta hasta su centro). Los desplazamientos de más de una celda se tratan como salto y usan un arco sutil con escala. No se anima en `rebuild`, al entrar en partida ni con `prefers-reduced-motion`.
+- Entrada de partida: al pasar a `game` o al reiniciar tras el resultado se añade `is-entering` a la pantalla durante ~880 ms; el tablero entra con fundido, escala y un pequeño rebote, las fichas caen desde arriba durante ~560 ms escalonadas por jugador y el panel lateral entra desde la derecha en escritorio. Las paredes no reaniman su colocación en ese momento.
+- Fin de partida: el overlay “Partida finalizada” hace fundido con pop, el panel de resultado sube con rebote, la tarjeta del ganador aparece con giro/escala y las filas de clasificación entran escalonadas. El tablero se atenúa y reduce ligeramente.
+- En `prefers-reduced-motion`, eliminar animaciones no esenciales (se neutralizan duración y retardo).
 
 ### 13.4 Evitar layout thrashing
 

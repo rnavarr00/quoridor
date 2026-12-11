@@ -8,6 +8,7 @@ const LOCAL_TURN_SECONDS = 30;
 let localTimer = null;
 let localPaused = false;
 let localRemaining = LOCAL_TURN_SECONDS;
+let localDeadline = 0;
 
 function getMyId() {
   return app.myId || net.getIdentity().playerId;
@@ -93,18 +94,17 @@ function stopLocalTimer() {
     clearInterval(localTimer);
     localTimer = null;
   }
+  localDeadline = 0;
 }
 
-function startLocalTimer(seconds = 30) {
-  stopLocalTimer();
-  localPaused = false;
-  localRemaining = seconds;
-  ui.updateTimer(seconds, localTurnSecondsFor(app.local?.engine?.state?.turnPlayerId));
+function startLocalWatcher() {
+  if (localTimer !== null) {
+    clearInterval(localTimer);
+    localTimer = null;
+  }
   localTimer = setInterval(() => {
     if (localPaused) return;
-    localRemaining = Math.max(0, localRemaining - 0.2);
-    const turnSeconds = localTurnSecondsFor(app.local?.engine?.state?.turnPlayerId);
-    ui.updateTimer(localRemaining, turnSeconds);
+    localRemaining = Math.max(0, (localDeadline - performance.now()) / 1000);
     if (localRemaining > 0) return;
     stopLocalTimer();
     const engine = app.local?.engine;
@@ -116,17 +116,28 @@ function startLocalTimer(seconds = 30) {
       return;
     }
     completeLocalAction();
-  }, 200);
+  }, 100);
+}
+
+function startLocalTimer(seconds = 30) {
+  stopLocalTimer();
+  localPaused = false;
+  localRemaining = Math.max(0, seconds);
+  localDeadline = performance.now() + localRemaining * 1000;
+  ui.startTimer(localRemaining, localTurnSecondsFor(app.local?.engine?.state?.turnPlayerId));
+  startLocalWatcher();
 }
 
 function pauseLocalGame() {
   if (app.mode !== 'local' || !app.local?.engine || localPaused) return;
   const state = app.local.engine.getState();
   if (state.status !== 'playing') return;
+  localRemaining = Math.max(0, (localDeadline - performance.now()) / 1000);
   localPaused = true;
-  ui.updateTimer(localRemaining, localTurnSecondsFor(state.turnPlayerId));
+  stopLocalTimer();
+  const turnSeconds = localTurnSecondsFor(state.turnPlayerId);
   ui.announce('Partida en pausa.');
-  renderGame(localView(app.local.engine, Math.ceil(localRemaining), localTurnSecondsFor(state.turnPlayerId)), {
+  renderGame(localView(app.local.engine, localRemaining, turnSeconds), {
     myId: state.turnPlayerId,
     roomCode: 'LOCAL',
     paused: true,
@@ -137,13 +148,16 @@ function resumeLocalGame() {
   if (app.mode !== 'local' || !app.local?.engine || !localPaused) return;
   const state = app.local.engine.getState();
   if (state.status !== 'playing') return;
+  const turnSeconds = localTurnSecondsFor(state.turnPlayerId);
   localPaused = false;
+  localDeadline = performance.now() + localRemaining * 1000;
   ui.announce('Partida reanudada.');
-  renderGame(localView(app.local.engine, Math.ceil(localRemaining), localTurnSecondsFor(state.turnPlayerId)), {
+  renderGame(localView(app.local.engine, localRemaining, turnSeconds), {
     myId: state.turnPlayerId,
     roomCode: 'LOCAL',
     paused: false,
   });
+  startLocalWatcher();
   ui.board?.focusBoard();
 }
 
@@ -168,7 +182,6 @@ function renderGame(view, options = {}) {
     gameOver: options.gameOver || app.gameOver,
   };
   ui.renderGame(view, renderOptions);
-  ui.updateTimer(view.remainingSeconds, view.turnSeconds);
 }
 
 function renderLobby(room, options = {}) {

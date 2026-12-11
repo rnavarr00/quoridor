@@ -1692,15 +1692,44 @@ body[data-screen="game"] .app-main {
   pointer-events: none;
 }
 
-.game-message--paused[hidden],
-.game-message--finished[hidden] {
-  display: none !important;
+.game-message--paused {
+  animation: overlay-fade var(--transition-base) ease-out both;
 }
 
 .game-message--finished {
   background: transparent;
   opacity: 0.72;
   backdrop-filter: none;
+  animation: overlay-fade-finished var(--transition-base) ease-out both;
+}
+
+@keyframes overlay-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes overlay-fade-finished {
+  0% {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+  60% {
+    opacity: 0.8;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+  }
+}
+
+.game-message--paused[hidden],
+.game-message--finished[hidden] {
+  display: none !important;
 }
 
 :root[data-theme="dark"] .game-message--paused {
@@ -1741,6 +1770,9 @@ body[data-screen="game"] .app-main {
   touch-action: manipulation;
   user-select: none;
   contain: layout paint;
+  transition:
+    opacity var(--transition-base),
+    transform var(--transition-slow);
 }
 
 .board.is-pending {
@@ -1750,6 +1782,8 @@ body[data-screen="game"] .app-main {
 .board.is-finished {
   cursor: default;
   pointer-events: none;
+  opacity: 0.9;
+  transform: scale(0.995);
 }
 
 .board__cell {
@@ -1891,13 +1925,21 @@ body[data-screen="game"] .app-main {
   text-transform: uppercase;
   transform: translate(-50%, -50%);
   pointer-events: none;
-  transition: box-shadow var(--transition-base);
+  transition: transform 160ms ease-out;
 }
 
 .board__piece.is-turn {
-  box-shadow:
-    0 0 0 2px var(--color-surface),
-    0 0 0 4px var(--player-color, var(--turn-color));
+  animation: piece-turn-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes piece-turn-pulse {
+  0%,
+  100% {
+    transform: translate(-50%, -50%) scale(1);
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.12);
+  }
 }
 
 .board__piece.is-ghost {
@@ -1991,19 +2033,23 @@ body[data-screen="game"] .app-main {
     inset 0 1px 0 rgba(255, 255, 255, 0.25),
     0 1px 2px rgba(15, 23, 42, 0.25);
   pointer-events: none;
-  animation: wall-place var(--transition-base) both;
+  backface-visibility: hidden;
 }
 
 .board__wall--H {
   align-self: center;
   inline-size: 100%;
   block-size: var(--wall-thickness);
+  transform-origin: center top;
+  animation: wall-drop-h 300ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
 }
 
 .board__wall--V {
   justify-self: center;
   inline-size: var(--wall-thickness);
   block-size: 100%;
+  transform-origin: left center;
+  animation: wall-drop-v 300ms cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
 }
 
 .board__wall-preview {
@@ -2041,14 +2087,93 @@ body[data-screen="game"] .app-main {
   block-size: 100%;
 }
 
-@keyframes wall-place {
-  from {
+@keyframes wall-drop-h {
+  0% {
     opacity: 0;
-    transform: scale(0.92);
+    transform: perspective(360px) translateY(-12px) rotateX(-60deg) scale(0.98);
   }
-  to {
+  60% {
     opacity: 1;
-    transform: scale(1);
+    transform: perspective(360px) translateY(1px) rotateX(10deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(360px) translateY(0) rotateX(0) scale(1);
+  }
+}
+
+@keyframes wall-drop-v {
+  0% {
+    opacity: 0;
+    transform: perspective(360px) translateY(-12px) rotateY(60deg) scale(0.98);
+  }
+  60% {
+    opacity: 1;
+    transform: perspective(360px) translateY(1px) rotateY(-10deg) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(360px) translateY(0) rotateY(0) scale(1);
+  }
+}
+
+/* Entrada de partida */
+.screen--game.is-entering .board {
+  animation: board-enter 440ms cubic-bezier(0.16, 0.84, 0.24, 1) both;
+}
+
+.screen--game.is-entering .board__piece {
+  animation: piece-drop 560ms cubic-bezier(0.2, 0.9, 0.2, 1) var(--enter-delay, 0ms) both;
+}
+
+.screen--game.is-entering .board__wall {
+  animation: none;
+}
+
+@keyframes board-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(16px) scale(0.94);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-2px) scale(1.01);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes piece-drop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% - 24px)) scale(0.5);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, calc(-50% + 2px)) scale(1.07);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+@media (min-width: 1200px) {
+  .screen--game.is-entering .game-aside {
+    animation: aside-enter 400ms cubic-bezier(0.16, 0.84, 0.24, 1) 90ms both;
+  }
+}
+
+@keyframes aside-enter {
+  0% {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
   }
 }
 
@@ -2334,9 +2459,11 @@ body[data-screen="game"] .app-main {
   background: var(--color-accent);
   transform: scaleX(1);
   transform-origin: left center;
-  transition:
-    transform 120ms linear,
-    background-color 120ms linear;
+  transition: background-color 200ms linear;
+}
+
+.timer.is-running .timebar__fill {
+  will-change: transform;
 }
 
 .timer.is-urgent {
@@ -2360,6 +2487,22 @@ body[data-screen="game"] .app-main {
   flex-direction: column;
   gap: var(--space-3);
   min-block-size: 0;
+  animation: panel-rise var(--transition-slow) ease-out both;
+}
+
+@keyframes panel-rise {
+  0% {
+    opacity: 0;
+    transform: translateY(24px) scale(0.98);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.005);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
 .game-over-panel > * {
@@ -2389,6 +2532,46 @@ body[data-screen="game"] .app-main {
 .game-over-panel .winner-card {
   gap: var(--space-3);
   padding: var(--space-3);
+  animation: winner-pop 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 80ms both;
+}
+
+@keyframes winner-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) rotate(-1.5deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.05) rotate(0.5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0);
+  }
+}
+
+.game-aside.is-finished .summary-table tbody tr {
+  animation: row-in var(--transition-base) ease-out both;
+}
+
+.game-aside.is-finished .summary-table tbody tr:nth-child(1) { animation-delay: 100ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(2) { animation-delay: 140ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(3) { animation-delay: 180ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(4) { animation-delay: 220ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(5) { animation-delay: 260ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(6) { animation-delay: 300ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(7) { animation-delay: 340ms; }
+.game-aside.is-finished .summary-table tbody tr:nth-child(8) { animation-delay: 380ms; }
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
 .game-over-panel .summary-table {
@@ -3417,6 +3600,7 @@ html[data-theme="dark"][data-contrast="on"] {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;

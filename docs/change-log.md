@@ -413,3 +413,37 @@ Los archivos de texto usan finales de lÃ­nea LF.
 - **Solución/respuesta:** `--board-available` en móvil pasa de `100vw - 2 * var(--space-3)` a `100%`, por lo que el tablero descuenta correctamente el padding de `.board-frame` y deja de desbordar 8 px. Además, `.board-frame` oculta `overflow-x` en móvil como red de seguridad. Documentado en `docs/ui.md`.
 - **Tareas derivadas:**
   - [ ] Verificar en móvil (9×9 y 16×16) que no hay desplazamiento horizontal y que el tablero se ve completo.
+
+## 2026-12-11 - Animaciones sutiles y temporizador fluido
+
+- **Petición:** hacer el juego más fluido con animaciones al colocar pared, mover ficha, saltar, empezar y finalizar la partida, y suavizar el temporizador.
+- **Solución/respuesta:** se completó el suavizado del temporizador con `requestAnimationFrame`/`performance.now()` en `ui.js` y un deadline local en `main.js`, con snap a 0.75 s y `will-change` solo mientras corre. `board.js` anima el movimiento de fichas con FLIP y Web Animations API (deslizamiento corto o arco sutil si el destino está a más de una celda), omitiendo la animación en `rebuild`, entrada de partida o `prefers-reduced-motion`. `ui.js`/`styles.css` añaden una entrada de partida (`is-entering`: tablero y fichas) y animaciones de fin de partida (overlay, panel, ganador y filas). Se actualizó `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en navegador (local y online) el deslizamiento y el salto de fichas, la colocación de paredes y que no se reaniman en pausa/reanudar.
+  - [ ] Verificar la animación de entrada al iniciar y tras revancha, y la de fin de partida con overlay y clasificación.
+  - [ ] Verificar que el temporizador es fluido en online/local y que con `prefers-reduced-motion` desaparecen las animaciones.
+
+## 2026-12-11 - Inicio/final más dinámicos y pared que cae
+
+- **Petición:** hacer más dinámicas las animaciones de inicio y final de partida, y añadir un efecto de caída al colocar una pared.
+- **Solución/respuesta:** `styles.css` refuerza la entrada de partida (tablero con rebote, fichas cayendo escalonadas por jugador mediante `--enter-delay`, panel lateral entrando desde la derecha en escritorio) y el final (overlay con pop, panel con rebote, ganador con giro/escala, tablero atenuado y reducido). `board.js` asigna el retardo de caída de cada ficha. Las paredes usan ahora `wall-drop-h`/`wall-drop-v`: giro 3D de ~300 ms con rebote, usando el borde superior como bisagra en H y el izquierdo en V. `ui.js` amplía la ventana de entrada a 650 ms. Se actualizó `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en navegador la entrada de partida (tablero, fichas escalonadas y panel en escritorio) y tras revancha.
+  - [ ] Verificar el final de partida (overlay, panel, ganador y filas) en local y online.
+  - [ ] Verificar que la pared parece caer en su sitio en H y V, y que con `prefers-reduced-motion` todo aparece de inmediato.
+
+## 2026-12-11 - Caída de fichas más lenta y pulso de turno
+
+- **Petición:** ralentizar un poco la animación de inicio para apreciar mejor la caída de las fichas y sustituir el halo de la ficha del turno por un pulso de zoom.
+- **Solución/respuesta:** `styles.css` alarga la entrada (tablero 440 ms, fichas 560 ms, lateral 400 ms) y elimina el `box-shadow` de `.board__piece.is-turn`, que ahora anima `transform` con una escala de 1 a 1.12 y vuelta cada 1.6 s; al perder el turno, una transición de `transform` devuelve la ficha a su tamaño. `board.js` separa más el escalonado (35 ms por jugador) y `ui.js` amplía `is-entering` a ~880 ms para cubrir la caída completa. Se actualizó `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en navegador la caída escalonada más lenta al iniciar y tras revancha.
+  - [ ] Verificar que la ficha del turno pulsa sin halo y que al cambiar de turno vuelve suavemente a escala 1.
+  - [ ] Verificar que con `prefers-reduced-motion` no hay pulso y que la entrada aparece de inmediato.
+
+## 2026-12-11 - Pulso de turno centrado
+
+- **Petición:** centrar el ampliado de la ficha en turno, que crecía hacia la esquina superior izquierda.
+- **Solución/respuesta:** `piece-turn-pulse` vuelve a usar `transform: translate(-50%, -50%) scale(...)` para que la escala se aplique sobre la ficha ya centrada; `.board__piece` pasa a `transition: transform`. Se actualizó `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar que la ficha del turno crece y decrece centrada en su celda y vuelve a escala 1 al cambiar de turno.
