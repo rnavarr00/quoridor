@@ -9,6 +9,14 @@ import {
 const DEFAULT_WALL_HIT_RADIUS = 3;
 const DEFAULT_WALL_TOUCH_RADIUS = 0;
 
+const reducedMotionQuery = typeof window.matchMedia === 'function'
+  ? window.matchMedia('(prefers-reduced-motion: reduce)')
+  : null;
+
+function prefersReducedMotion() {
+  return Boolean(reducedMotionQuery?.matches);
+}
+
 function toCell(value) {
   if (!value || typeof value !== 'object') return null;
   if (Number.isInteger(value.r) && Number.isInteger(value.c)) return { r: value.r, c: value.c };
@@ -296,7 +304,9 @@ export class BoardRenderer {
     this.clearHover();
     const normalized = normalizeView(view);
     const signature = normalized.players.map((player) => `${player.id}:${player.colorIndex}`).sort().join('|');
-    if (normalized.size !== this.size || signature !== this.playerSignature) {
+    const rebuilt = normalized.size !== this.size || signature !== this.playerSignature;
+    const previous = rebuilt ? null : this.normalized;
+    if (rebuilt) {
       this.rebuild(normalized.size, normalized.players);
     }
     this.view = view;
@@ -317,7 +327,7 @@ export class BoardRenderer {
 
     this.computeLegalHints(!this.finished && isMyTurn && this.canAct && !this.pending);
     this.updateCells();
-    this.updatePieces();
+    this.updatePieces(previous);
     this.updateWalls();
     this.refreshWallHints();
     this.refreshWallInteractivity();
@@ -412,7 +422,12 @@ export class BoardRenderer {
     }
   }
 
-  updatePieces() {
+  updatePieces(previous = null) {
+    const previousPositions = new Map();
+    if (previous) {
+      for (const player of previous.players) previousPositions.set(player.id, player.pos);
+    }
+    const entering = Boolean(this.el.closest('.screen--game')?.classList.contains('is-entering'));
     for (const player of this.normalized.players) {
       const cell = this.cells.get(this.cellKey(player.pos.c, player.pos.r));
       let piece = this.pieces.get(player.id);
@@ -431,10 +446,53 @@ export class BoardRenderer {
       piece.classList.toggle('is-self', player.id === this.myId);
       piece.title = `${player.name}${player.id === this.myId ? ' (tú)' : ''}${player.ghost ? ' — desconectado' : ''}`;
       cell.classList.toggle('is-ghost-cell', player.ghost);
+      if (entering) {
+        piece.style.setProperty('--enter-delay', `${(player.colorIndex % 8) * 35}ms`);
+      } else {
+        piece.style.removeProperty('--enter-delay');
+      }
+      const from = previousPositions.get(player.id);
+      if (!entering && from && (from.c !== player.pos.c || from.r !== player.pos.r)) {
+        this.animatePieceMove(piece, from, player.pos);
+      }
     }
 
     for (const [id, piece] of this.pieces) {
       if (!this.normalized.players.some((player) => player.id === id)) piece.remove();
+    }
+  }
+
+  animatePieceMove(piece, from, to) {
+    if (prefersReducedMotion() || typeof piece.animate !== 'function') return;
+    const fromCell = this.cells.get(this.cellKey(from.c, from.r));
+    const toCell = this.cells.get(this.cellKey(to.c, to.r));
+    if (!fromCell || !toCell) return;
+    const fromRect = fromCell.getBoundingClientRect();
+    const toRect = toCell.getBoundingClientRect();
+    const dx = fromRect.left - toRect.left;
+    const dy = fromRect.top - toRect.top;
+    if (!dx && !dy) return;
+    const distance = Math.max(Math.abs(to.c - from.c), Math.abs(to.r - from.r));
+    const jumping = distance > 1;
+    const start = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const end = 'translate(-50%, -50%)';
+    const frames = jumping
+      ? [
+        { transform: `${start} scale(1)` },
+        {
+          transform: `translate(calc(-50% + ${dx * 0.5}px), calc(-50% + ${(dy * 0.5) - 6}px)) scale(1.12)`,
+          offset: 0.55,
+        },
+        { transform: `${end} scale(1)` },
+      ]
+      : [{ transform: start }, { transform: end }];
+    try {
+      piece.animate(frames, {
+        duration: jumping ? 320 : 180,
+        easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+      });
+    } catch (error) {
+      // Sin soporte de Web Animations el movimiento ya es inmediato.
     }
   }
 

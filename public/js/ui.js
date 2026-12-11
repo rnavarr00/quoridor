@@ -91,6 +91,7 @@ class UI {
     this.modal = null;
     this.roomSnapshot = null;
     this.gameOverVisible = false;
+    this.gameEnterTimer = null;
   }
 
   init(handlers = {}) {
@@ -412,7 +413,10 @@ class UI {
     for (const section of this.el.screens) section.hidden = section.dataset.screen !== name;
     document.body.dataset.screen = name;
     if (name !== 'game' && this.gameOverVisible) this.setGamePhase(false);
-    if (name !== 'game') this.stopTimer();
+    if (name !== 'game') {
+      this.stopTimer();
+      this.clearGameEnter();
+    }
     if (name !== 'game') {
       this.closeAside(false);
     } else {
@@ -434,6 +438,27 @@ class UI {
       }
     }
     this.updateConnectionOverlay();
+  }
+
+  clearGameEnter() {
+    if (this.gameEnterTimer) {
+      clearTimeout(this.gameEnterTimer);
+      this.gameEnterTimer = null;
+    }
+    const screen = this.el.screens?.find((section) => section.dataset.screen === 'game');
+    screen?.classList.remove('is-entering');
+  }
+
+  playGameEnter() {
+    const screen = this.el.screens?.find((section) => section.dataset.screen === 'game');
+    if (!screen) return;
+    this.clearGameEnter();
+    void screen.offsetWidth;
+    screen.classList.add('is-entering');
+    this.gameEnterTimer = setTimeout(() => {
+      screen.classList.remove('is-entering');
+      this.gameEnterTimer = null;
+    }, 880);
   }
 
   setScreenTitle(text) {
@@ -862,12 +887,15 @@ class UI {
     const players = Array.isArray(view.players) ? view.players : [];
     const current = players.find((player) => player.id === view.turnPlayerId) || null;
     const finished = view.status === 'finished';
+    const wasGame = this.currentScreen === 'game';
+    const wasFinished = this.gameOverVisible;
     this.showScreen('game', { focus: false });
     if (!window.matchMedia('(max-width: 1199px)').matches) this.el.gameAside.inert = false;
     this.gameRoomCode = options.roomCode || this.gameRoomCode;
     this.el.gameRoomCode.textContent = this.lastMode === 'local' ? 'LOCAL' : (this.gameRoomCode || '------');
     this.el.gameCopyCode.hidden = this.lastMode === 'local';
     this.el.gameRoomCode.setAttribute('aria-label', this.lastMode === 'local' ? 'Partida local' : `Código de sala ${this.gameRoomCode}`);
+    if (!finished && (!wasGame || wasFinished)) this.playGameEnter();
     this.board.render(view, {
       myId,
       canAct: !finished && !Boolean(options.paused) && Boolean(options.canAct),
@@ -1159,10 +1187,6 @@ class UI {
     this.timer.lastAnnouncedSecond = null;
     this.timer.zeroReached = false;
     this.renderTimer(value);
-    if (this.lastMode === 'local') {
-      if (this.timer.raf) { cancelAnimationFrame(this.timer.raf); this.timer.raf = null; }
-      return;
-    }
     if (!this.timer.raf) {
       this.timer.raf = requestAnimationFrame(() => this.timerLoop());
     }
@@ -1173,26 +1197,33 @@ class UI {
     const safeDuration = Number.isFinite(number) && number >= 1 && number <= 60
       ? clampNumber(number, 1, 60, this.timer.duration)
       : null;
+    const now = performance.now();
+    const predicted = this.timer.active && !this.timer.paused
+      ? Math.max(0, this.timer.remaining - (now - this.timer.receivedAt) / 1000)
+      : null;
+    const durationChanged = safeDuration !== null && safeDuration !== this.timer.duration;
     if (safeDuration !== null) this.timer.duration = safeDuration;
     const value = clampNumber(remaining, 0, this.timer.duration, 0);
-    this.timer.remaining = value;
-    this.timer.receivedAt = performance.now();
-    this.timer.zeroReached = false;
+    const shouldSnap = predicted === null || durationChanged || Math.abs(value - predicted) > 0.75;
+    this.timer.remaining = shouldSnap ? value : predicted;
+    this.timer.receivedAt = now;
     this.timer.active = true;
-    this.renderTimer(value);
-    if (this.lastMode === 'local' && this.timer.raf) {
-      cancelAnimationFrame(this.timer.raf);
-      this.timer.raf = null;
+    this.timer.zeroReached = false;
+    this.renderTimer(this.timer.remaining);
+    if (!this.timer.paused && !this.timer.raf) {
+      this.timer.raf = requestAnimationFrame(() => this.timerLoop());
     }
   }
 
   pauseTimer() {
     if (!this.timer.active || this.timer.paused) return;
-    if (this.lastMode !== 'local') {
-      const elapsed = (performance.now() - this.timer.receivedAt) / 1000;
-      this.timer.remaining = Math.max(0, this.timer.remaining - elapsed);
-    }
+    const elapsed = (performance.now() - this.timer.receivedAt) / 1000;
+    this.timer.remaining = Math.max(0, this.timer.remaining - elapsed);
     this.timer.paused = true;
+    if (this.timer.raf) {
+      cancelAnimationFrame(this.timer.raf);
+      this.timer.raf = null;
+    }
     this.renderTimer(this.timer.remaining);
   }
 
@@ -1200,7 +1231,8 @@ class UI {
     if (!this.timer.active || !this.timer.paused) return;
     this.timer.receivedAt = performance.now();
     this.timer.paused = false;
-    if (this.lastMode !== 'local' && !this.timer.raf) {
+    this.renderTimer(this.timer.remaining);
+    if (!this.timer.raf) {
       this.timer.raf = requestAnimationFrame(() => this.timerLoop());
     }
   }
@@ -1210,22 +1242,27 @@ class UI {
     this.timer.raf = null;
     this.timer.active = false;
     this.timer.paused = false;
+    this.el.gameTimer?.classList.remove('is-running');
   }
 
   timerLoop() {
-    if (!this.timer.active || this.lastMode === 'local') {
+    if (!this.timer.active || this.timer.paused) {
       this.timer.raf = null;
       return;
     }
-    if (!this.timer.paused) {
-      const elapsed = (performance.now() - this.timer.receivedAt) / 1000;
-      const remaining = Math.max(0, this.timer.remaining - elapsed);
-      this.renderTimer(remaining);
-      if (remaining <= 0 && !this.timer.zeroReached) {
-        this.timer.zeroReached = true;
+    const elapsed = (performance.now() - this.timer.receivedAt) / 1000;
+    const remaining = Math.max(0, this.timer.remaining - elapsed);
+    this.renderTimer(remaining);
+    if (remaining <= 0 && !this.timer.zeroReached) {
+      this.timer.zeroReached = true;
+      if (this.lastMode !== 'local') {
         this.announce('Tiempo agotado. Esperando al servidor.');
         if (this.handlers.onTimerExpired) this.handlers.onTimerExpired();
       }
+    }
+    if (remaining <= 0) {
+      this.timer.raf = null;
+      return;
     }
     this.timer.raf = requestAnimationFrame(() => this.timerLoop());
   }
@@ -1239,6 +1276,7 @@ class UI {
     this.el.timebar?.setAttribute('aria-valuenow', String(seconds));
     this.el.timebar?.setAttribute('aria-valuetext', `${seconds} segundos`);
     this.el.gameTimer.classList.toggle('is-urgent', seconds <= 5);
+    this.el.gameTimer.classList.toggle('is-running', this.timer.active && !this.timer.paused && remaining > 0);
     if (seconds !== this.timer.lastAnnouncedSecond) {
       this.timer.lastAnnouncedSecond = seconds;
       if (seconds === 10 || seconds === 5) {
