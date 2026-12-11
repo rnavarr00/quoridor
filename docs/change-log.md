@@ -430,3 +430,11 @@ Los archivos de texto usan finales de lÃ­nea LF.
   - [ ] Verificar en navegador escritorio que Paredes y Distancia de meta comparten fila y que el contenedor de paredes conserva todas las barras visibles.
   - [ ] Verificar en móvil que ambos grupos se apilan y que el selector no rompe el ancho del formulario.
   - [ ] Probar en local que la distancia elegida se recuerda al salir y volver a entrar, y en online que se conserva tras revancha.
+
+## 2026-12-11 - Spawn central compacto según el número de jugadores
+
+- **Petición:** en el modo de spawn `central`, usar un cuadrado de 3x3 en tableros impares en vez del perímetro de un 5x5; con 4 jugadores o menos, colocar los spawns en cruz con el centro vacío en impares y en las cuatro casillas centrales en pares.
+- **Solución/respuesta:** `centralSquareBounds()` usa lado 3 en impares y 4 en pares. `centralSideCells()` devuelve el perímetro completo del 3x3 (esquinas incluidas) en impares y las ocho celdas laterales del 4x4 en pares. Se añadió `centralCoreCells()` (cruz con centro vacío en impares, bloque 2x2 central en pares) y `centralSpawnCells(size, count)`, que elige el núcleo con `count <= 4` y el anillo con `count >= 5`; `CentralSpawnStrategy` muestrea de ese universo. Se añadieron tests de geometría y de selección del núcleo, se actualizó la invariante I11 y se revisaron las tablas, casos límite y vectores de `docs/spawns.md`. `npm test` pasa 61/61, `npm run check`, `node --check` de los JS tocados, `git diff --check` y la comprobación de CR (0) pasan.
+- **Tareas derivadas:**
+  - [ ] Probar en navegador partidas `central` en tableros impares con 2, 4, 5 y 8 jugadores y comprobar la cruz, el perímetro 3x3 y el centro vacío.
+  - [ ] Probar en tableros pares con 2, 4, 5 y 8 jugadores que con 4 o menos se usan las cuatro casillas centrales y que con 5 o más se mantiene el anillo 4x4.

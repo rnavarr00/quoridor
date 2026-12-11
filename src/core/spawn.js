@@ -86,13 +86,25 @@ export class RandomSpawnStrategy {
 }
 
 export function centralSquareBounds(size) {
-  const side = size % 2 === 0 ? 4 : 5;
+  const side = size % 2 === 0 ? 4 : 3;
   const lo = Math.floor((size - side) / 2);
   return { lo, hi: lo + side - 1, side };
 }
 
 export function centralSideCells(size) {
   const { lo, hi, side } = centralSquareBounds(size);
+  if (side === 3) {
+    return [
+      { r: lo, c: lo },
+      { r: lo, c: lo + 1 },
+      { r: lo, c: hi },
+      { r: lo + 1, c: hi },
+      { r: hi, c: hi },
+      { r: hi, c: lo + 1 },
+      { r: hi, c: lo },
+      { r: lo + 1, c: lo },
+    ];
+  }
   const first = 1;
   const second = side - 2;
   return [
@@ -107,13 +119,38 @@ export function centralSideCells(size) {
   ];
 }
 
+export function centralCoreCells(size) {
+  if (size % 2 === 0) {
+    const a = size / 2 - 1;
+    const b = size / 2;
+    return [
+      { r: a, c: a },
+      { r: a, c: b },
+      { r: b, c: a },
+      { r: b, c: b },
+    ];
+  }
+  const { lo, hi } = centralSquareBounds(size);
+  const mid = lo + 1;
+  return [
+    { r: lo, c: mid },
+    { r: mid, c: hi },
+    { r: hi, c: mid },
+    { r: mid, c: lo },
+  ];
+}
+
+export function centralSpawnCells(size, count) {
+  return count <= 4 ? centralCoreCells(size) : centralSideCells(size);
+}
+
 export class CentralSpawnStrategy {
   constructor() {
     this.mode = 'central';
   }
 
   generateCandidates(size, count, rng) {
-    return sampleWithoutReplacement(centralSideCells(size), count, rng);
+    return sampleWithoutReplacement(centralSpawnCells(size, count), count, rng);
   }
 }
 

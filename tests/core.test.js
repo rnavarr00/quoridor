@@ -7,7 +7,9 @@ import {
   wallsCross,
   mulberry32,
   generateSpawnsAndGoals,
+  centralCoreCells,
   centralSideCells,
+  centralSpawnCells,
   centralSquareBounds,
   perimeterRingCells,
   perimeterSpawnCells,
@@ -312,7 +314,7 @@ test('generación de spawns invariantes en todos los tamaños y modos', () => {
             assert.ok(border && !corner);
           }
           if (mode === 'central') {
-            const sideCells = new Set(centralSideCells(size).map(cellKey));
+            const sideCells = new Set(centralSpawnCells(size, playerCount).map(cellKey));
             assert.ok(sideCells.has(cellKey(result.spawns[i])));
           }
         }
@@ -395,33 +397,74 @@ test('el estado del cliente normaliza y resume la distancia de meta', () => {
   );
 });
 
-test('central usa las posiciones 2 y 4 de cada lado del cuadrado central', () => {
+test('central usa el perímetro 3x3 en impares y las posiciones laterales del 4x4 en pares', () => {
   for (let size = 8; size <= 16; size += 1) {
     const { lo, hi, side } = centralSquareBounds(size);
     const cells = centralSideCells(size);
     const keys = cells.map(cellKey);
-    const expected = [lo + 1, lo + side - 2];
-    assert.equal(side, size % 2 === 0 ? 4 : 5);
+    assert.equal(side, size % 2 === 0 ? 4 : 3);
     assert.equal(hi - lo, side - 1);
     assert.equal(keys.length, 8);
     assert.equal(new Set(keys).size, 8);
-    assert.deepEqual(
-      cells.filter((cell) => cell.r === lo).map((cell) => cell.c).sort((a, b) => a - b),
-      expected,
-    );
-    assert.deepEqual(
-      cells.filter((cell) => cell.r === hi).map((cell) => cell.c).sort((a, b) => a - b),
-      expected,
-    );
-    assert.deepEqual(
-      cells.filter((cell) => cell.c === lo).map((cell) => cell.r).sort((a, b) => a - b),
-      expected,
-    );
-    assert.deepEqual(
-      cells.filter((cell) => cell.c === hi).map((cell) => cell.r).sort((a, b) => a - b),
-      expected,
-    );
     assert.ok(cells.every((cell) => cell.r >= lo && cell.r <= hi && cell.c >= lo && cell.c <= hi));
+
+    if (size % 2 === 0) {
+      const expected = [lo + 1, lo + 2];
+      assert.deepEqual(
+        cells.filter((cell) => cell.r === lo).map((cell) => cell.c).sort((a, b) => a - b),
+        expected,
+      );
+      assert.deepEqual(
+        cells.filter((cell) => cell.r === hi).map((cell) => cell.c).sort((a, b) => a - b),
+        expected,
+      );
+      assert.deepEqual(
+        cells.filter((cell) => cell.c === lo).map((cell) => cell.r).sort((a, b) => a - b),
+        expected,
+      );
+      assert.deepEqual(
+        cells.filter((cell) => cell.c === hi).map((cell) => cell.r).sort((a, b) => a - b),
+        expected,
+      );
+    } else {
+      const perimeter = [];
+      for (let c = lo; c <= hi; c += 1) perimeter.push({ r: lo, c });
+      for (let r = lo + 1; r <= hi; r += 1) perimeter.push({ r, c: hi });
+      for (let c = hi - 1; c >= lo; c -= 1) perimeter.push({ r: hi, c });
+      for (let r = hi - 1; r > lo; r -= 1) perimeter.push({ r, c: lo });
+      assert.deepEqual(new Set(keys), new Set(perimeter.map(cellKey)));
+      assert.ok(cells.some((cell) => cell.r === lo && cell.c === lo));
+      assert.ok(cells.some((cell) => cell.r === hi && cell.c === hi));
+    }
+  }
+});
+
+test('central con 4 jugadores o menos usa la cruz en impares y el 2x2 central en pares', () => {
+  for (let size = 8; size <= 16; size += 1) {
+    const core = centralCoreCells(size);
+    assert.equal(core.length, 4);
+    assert.equal(new Set(core.map(cellKey)).size, 4);
+    assert.deepEqual(centralSpawnCells(size, 2), core);
+    assert.deepEqual(centralSpawnCells(size, 4), core);
+    assert.deepEqual(centralSpawnCells(size, 5), centralSideCells(size));
+    assert.deepEqual(centralSpawnCells(size, 8), centralSideCells(size));
+
+    if (size % 2 === 0) {
+      const a = size / 2 - 1;
+      const b = size / 2;
+      assert.deepEqual(core, [
+        { r: a, c: a },
+        { r: a, c: b },
+        { r: b, c: a },
+        { r: b, c: b },
+      ]);
+    } else {
+      const center = (size - 1) / 2;
+      assert.ok(!core.some((cell) => cell.r === center && cell.c === center));
+      for (const cell of core) {
+        assert.equal(Math.abs(cell.r - center) + Math.abs(cell.c - center), 1);
+      }
+    }
   }
 });
 
