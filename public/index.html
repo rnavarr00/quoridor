@@ -160,7 +160,10 @@
             <h1 id="create-title">Crear partida</h1>
             <p>Configura la partida y comparte el código con tus amigos cuando la sala esté creada.</p>
           </div>
-          <button id="create-reset" class="button button--secondary" type="button">Restablecer</button>
+          <div class="page-heading__actions">
+            <button id="create-randomize" class="button button--secondary" type="button">Aleatorizar</button>
+            <button id="create-reset" class="button button--secondary" type="button">Restablecer</button>
+          </div>
         </header>
 
         <form id="create-form" class="form-grid" novalidate>
@@ -254,7 +257,10 @@
             <h1 id="local-title">Jugar en un mismo dispositivo</h1>
             <p>Configura los jugadores. El tablero pasa directamente al siguiente jugador tras cada acción.</p>
           </div>
-          <button id="local-reset" class="button button--secondary" type="button">Restablecer</button>
+          <div class="page-heading__actions">
+            <button id="local-randomize" class="button button--secondary" type="button">Aleatorizar</button>
+            <button id="local-reset" class="button button--secondary" type="button">Restablecer</button>
+          </div>
         </header>
 
         <form id="local-form" class="form-grid" novalidate>
@@ -475,10 +481,6 @@
       </div>
     </section>
   </main>
-
-  <footer class="site-footer">
-    <p>Quoridor Arena · Cliente web sin frameworks · El servidor es la autoridad de la partida.</p>
-  </footer>
 
   <div id="toast-region" class="toast-region" aria-live="polite" aria-atomic="false"></div>
   <div id="modal-root"></div>

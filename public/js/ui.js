@@ -3,7 +3,9 @@ import {
   app,
   configSummary,
   CREATE_DEFAULT_CONFIG,
+  GOAL_DISTANCE_MODES,
   goalSideLabel,
+  LIMITS,
   LOCAL_DEFAULT_CONFIG,
   normalizeRoomCode,
   PLAYER_COLOR_NAMES,
@@ -35,6 +37,14 @@ function create(tag, className = '', text = null) {
   if (className) node.className = className;
   if (text !== null) node.textContent = String(text);
   return node;
+}
+
+function randomInteger(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function randomChoice(values) {
+  return values[Math.floor(Math.random() * values.length)];
 }
 
 function fillRangeSelect(select, min, max) {
@@ -120,10 +130,10 @@ class UI {
       'theme-off', 'theme-on',
       'howto-toggle', 'howto-panel', 'favorite-color', 'alt-color', 'create-form', 'create-size', 'create-max-players',
       'create-walls', 'create-walls-value', 'create-walls-picker', 'create-spawn', 'create-goal-distance', 'create-error',
-      'create-submit', 'create-reset', 'join-form', 'room-code', 'room-code-error', 'join-error',
+      'create-submit', 'create-reset', 'create-randomize', 'join-form', 'room-code', 'room-code-error', 'join-error',
       'join-submit', 'paste-code', 'local-form', 'local-size', 'local-player-count', 'local-walls',
       'local-walls', 'local-walls-value', 'local-walls-picker', 'local-spawn', 'local-goal-distance', 'local-players', 'local-error',
-      'local-submit', 'local-reset', 'queue-status', 'queue-detail', 'queue-error', 'queue-cancel',
+      'local-submit', 'local-reset', 'local-randomize', 'queue-status', 'queue-detail', 'queue-error', 'queue-cancel',
       'lobby-title', 'copy-code', 'lobby-status', 'lobby-player-count', 'lobby-players',
       'lobby-error', 'lobby-leave', 'lobby-start', 'lobby-start-hint', 'lobby-config-form',
       'lobby-config-note', 'lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-walls-value', 'lobby-walls-picker',
@@ -307,6 +317,11 @@ class UI {
       this.setCreateDefaults(CREATE_DEFAULT_CONFIG);
       this.announce('Configuración restablecida.');
     });
+    this.el.createRandomize?.addEventListener('click', () => {
+      if (this.createPending) return;
+      this.randomizeCreateConfig();
+      this.announce('Configuración aleatorizada.');
+    });
 
     this.el.roomCode?.addEventListener('input', () => {
       const normalized = normalizeRoomCode(this.el.roomCode.value);
@@ -357,6 +372,10 @@ class UI {
     this.el.localReset?.addEventListener('click', () => {
       this.setLocalDefaults();
       this.announce('Configuración local restablecida.');
+    });
+    this.el.localRandomize?.addEventListener('click', () => {
+      this.randomizeLocalConfig();
+      this.announce('Configuración local aleatorizada.');
     });
 
     this.el.queueCancel?.addEventListener('click', () => {
@@ -656,6 +675,17 @@ class UI {
     this.syncCreateConfig();
   }
 
+  randomizeCreateConfig() {
+    const current = this.getCreateConfig();
+    this.setCreateDefaults({
+      ...current,
+      size: randomInteger(LIMITS.size.min, LIMITS.size.max),
+      wallsPerPlayer: randomInteger(LIMITS.walls.min, LIMITS.walls.max),
+      spawnMode: randomChoice(Object.keys(SPAWN_MODE_LABELS)),
+      goalDistance: randomChoice(GOAL_DISTANCE_MODES),
+    });
+  }
+
   setCreatePending(pending) {
     this.createPending = Boolean(pending);
     this.el.createForm.dataset.pending = pending ? 'true' : 'false';
@@ -663,6 +693,7 @@ class UI {
     const controls = this.el.createForm.querySelectorAll('input, select, #create-submit');
     for (const control of controls) control.disabled = Boolean(pending);
     this.el.createReset.disabled = Boolean(pending);
+    this.el.createRandomize.disabled = Boolean(pending);
     this.el.createSubmit.textContent = pending ? 'Creando sala…' : 'Crear sala';
   }
 
@@ -956,7 +987,7 @@ class UI {
     return changed;
   }
 
-  renderGamePlayers(view, myId, size = 9) {
+  renderGamePlayers(view, myId, size = 8) {
     this.el.gamePlayers.replaceChildren();
     this.playerCards.clear();
     const players = [...(view.players || [])].sort((a, b) => a.colorIndex - b.colorIndex);
@@ -1466,6 +1497,22 @@ class UI {
     this.syncWallPicker(this.el.localWalls, this.el.localWallsPicker, config.wallsPerPlayer);
   }
 
+  randomizeLocalConfig() {
+    const config = sanitizeConfig({
+      size: randomInteger(LIMITS.size.min, LIMITS.size.max),
+      maxPlayers: Number(this.el.localPlayerCount.value),
+      wallsPerPlayer: randomInteger(LIMITS.walls.min, LIMITS.walls.max),
+      spawnMode: randomChoice(Object.keys(SPAWN_MODE_LABELS)),
+      goalDistance: randomChoice(GOAL_DISTANCE_MODES),
+      turnSeconds: 30,
+    }, LOCAL_DEFAULT_CONFIG);
+    this.el.localSize.value = String(config.size);
+    this.el.localWalls.value = String(config.wallsPerPlayer);
+    this.el.localSpawn.value = config.spawnMode;
+    this.el.localGoalDistance.value = config.goalDistance;
+    this.syncLocalConfig();
+  }
+
   updateFirstLocalName(alias) {
     if (!this.localPlayerData.length) return;
     const first = this.localPlayerData[0];
@@ -1533,6 +1580,7 @@ class UI {
     const controls = this.el.localForm.querySelectorAll('input, select, #local-submit');
     for (const control of controls) control.disabled = Boolean(pending);
     this.el.localReset.disabled = Boolean(pending);
+    this.el.localRandomize.disabled = Boolean(pending);
     this.el.localSubmit.textContent = pending ? 'Preparando…' : 'Empezar';
   }
 
@@ -1825,7 +1873,7 @@ class UI {
   }
 
   setBackgroundInert(inert) {
-    for (const node of [document.querySelector('.site-header'), document.querySelector('.app-main'), document.querySelector('.site-footer')]) {
+    for (const node of [document.querySelector('.site-header'), document.querySelector('.app-main')]) {
       if (node) node.inert = Boolean(inert);
     }
   }

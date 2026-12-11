@@ -26,7 +26,7 @@ export const LIMITS = Object.freeze({
 });
 
 export const CREATE_DEFAULT_CONFIG = Object.freeze({
-  size: 9,
+  size: 8,
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
@@ -35,7 +35,7 @@ export const CREATE_DEFAULT_CONFIG = Object.freeze({
 });
 
 export const LOCAL_DEFAULT_CONFIG = Object.freeze({
-  size: 9,
+  size: 8,
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
@@ -44,7 +44,7 @@ export const LOCAL_DEFAULT_CONFIG = Object.freeze({
 });
 
 export const SERVER_RESET_CONFIG = Object.freeze({
-  size: 12,
+  size: 8,
   maxPlayers: 4,
   wallsPerPlayer: 10,
   spawnMode: 'random',

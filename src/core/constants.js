@@ -1,5 +1,5 @@
 export const DEFAULT_CONFIG = Object.freeze({
-  size: 12,
+  size: 8,
   maxPlayers: 4,
   wallsPerPlayer: 10,
   spawnMode: 'random',
@@ -8,7 +8,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 });
 
 export const LOCAL_DEFAULT_CONFIG = Object.freeze({
-  size: 9,
+  size: 8,
   maxPlayers: 2,
   wallsPerPlayer: 10,
   spawnMode: 'random',
@@ -17,7 +17,7 @@ export const LOCAL_DEFAULT_CONFIG = Object.freeze({
 });
 
 export const CASUAL_CONFIG = Object.freeze({
-  size: 12,
+  size: 8,
   maxPlayers: 8,
   wallsPerPlayer: 10,
   spawnMode: 'random',

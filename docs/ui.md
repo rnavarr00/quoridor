@@ -34,7 +34,7 @@ Este documento es el contrato de la capa de presentación. No redefine el protoc
 
 ### 1.1 Stack y límites
 
-- **HTML5 semántico:** `header`, `main`, `aside`, `footer`, `nav`, `section`, `dialog` cuando aplique. Un solo `h1` por pantalla y jerarquía de encabezados sin saltos.
+- **HTML5 semántico:** `header`, `main`, `aside`, `nav`, `section`, `dialog` cuando aplique. Un solo `h1` por pantalla y jerarquía de encabezados sin saltos.
 - **CSS3:**
   - Variables CSS para todos los tokens de diseño (§10).
   - CSS Grid para el tablero y para el layout de la partida.
@@ -119,7 +119,7 @@ Obligatorio en todas las pantallas:
 
 - Desktop ancho (≥ 1200 px): tablero centrado + panel lateral fijo.
 - Tablet (768–1199 px): panel lateral más estrecho y colapsable.
-- Móvil (< 768 px): una columna; panel lateral como cajón; footer compacto; tablero a ancho completo.
+- Móvil (< 768 px): una columna; panel lateral como cajón; tablero a ancho completo. Sin pie de página.
 - El panel lateral tiene scroll interno propio; el tablero no debe provocar scroll vertical en 1366 × 768.
 - Tamaño mínimo de celda: 14 px en desktop/tablet y 12 px en móvil. Si el viewport es menor que el mínimo, permitir scroll del contenedor del tablero, nunca recortarlo.
 - No bloquear el zoom: usar `width=device-width, initial-scale=1`, sin `maximum-scale=1` ni `user-scalable=no`.
@@ -424,7 +424,7 @@ Valores iniciales de la pantalla `create`:
 
 | Campo | Default UI | Rango / valores | Control | Validación |
 |---|---:|---|---|---|
-| `size` | **9** | 8–16, entero | `<select>` o stepper | Entero, dentro de rango. |
+| `size` | **8** | 8–16, entero | `<select>` o stepper | Entero, dentro de rango. |
 | `maxPlayers` | **2** | 2–8, entero | Stepper `− / +` | No puede ser menor que los jugadores actuales en lobby. |
 | `wallsPerPlayer` | **10** | 1–20, entero | `<input type="range">` + número | Entero, dentro de rango; mínimo 1. |
 | `spawnMode` | **`random`** | `random`, `central`, `perimeter` | `<select>` | Valor exacto. |
@@ -432,7 +432,7 @@ Valores iniciales de la pantalla `create`:
 | `turnSeconds` | 30 | fijo (base) | Solo lectura | No editable; el límite efectivo puede bajar a 15 s durante la partida. |
 | Nombre de sala | vacío | 0–24 caracteres | `<input type="text">` | **Fuera de v1**: no está en el HTML ni en el protocolo; solo etiqueta local. |
 
-> **Compatibilidad con el servidor:** el default de `client.createRoom` en `docs/network.md` es `size:12`, `maxPlayers:4`, `wallsPerPlayer:10`, `spawnMode:"random"`, `goalDistance:"medium"`. Este contrato de UI exige que el formulario inicial muestre 9 / 2 / 10 / random / medium y que el cliente envíe explícitamente esos valores al crear la sala. `client.resetConfig` restablece en el servidor 12 / 4 / 10 / random / medium (o el número actual de jugadores si hay más de 4). La UI debe reflejar el `server.roomUpdate` efectivo, no inventar valores locales.
+> **Compatibilidad con el servidor:** el default de `client.createRoom` en `docs/network.md` es `size:8`, `maxPlayers:4`, `wallsPerPlayer:10`, `spawnMode:"random"`, `goalDistance:"medium"`. Este contrato de UI exige que el formulario inicial muestre 8 / 2 / 10 / random / medium y que el cliente envíe explícitamente esos valores al crear la sala. `client.resetConfig` restablece en el servidor 8 / 4 / 10 / random / medium (o el número actual de jugadores si hay más de 4). La UI debe reflejar el `server.roomUpdate` efectivo, no inventar valores locales.
 
 > **Nombre de sala (Fuera de v1):** el protocolo no transporta un nombre y `public/index.html` no incluye el campo. Se conserva como idea de UX, no se implementa en v1; el identificador es el código de 6 caracteres.
 
@@ -454,13 +454,14 @@ Aplicación de cambios:
 - Mientras hay una actualización pendiente, mostrar “Guardando…” y no enviar otra hasta recibir `server.roomUpdate` o `server.error`.
 - Si el servidor rechaza (`INVALID_CONFIG`, `NOT_HOST`, `GAME_STARTED`), revertir al último snapshot y mostrar el error inline.
 
-### 4.2 Restablecer
+### 4.2 Aleatorizar y restablecer
 
-- Botón “Restablecer” en la cabecera del formulario `create`; en `lobby`, visible solo para el host.
-- En `create` (antes de crear), restablece localmente a 9 / 2 / 10 / random / medium.
-- En `lobby` host, emite `client.resetConfig`.
-- La UI aplica el `server.roomUpdate` resultante. En v1 el servidor fija 12 / 4 / 10 / random / medium (o el número actual de jugadores si hay más de 4).
-- Confirmar visualmente con un toast de éxito “Configuración restablecida”.
+- Botones “Aleatorizar” y “Restablecer” en la cabecera del formulario `create`; en `lobby`, solo “Restablecer”, visible únicamente para el host.
+- “Aleatorizar” en `create` elige al azar `size` (8–16), `wallsPerPlayer` (1–20), `spawnMode` y `goalDistance`. No modifica `maxPlayers` y no envía mensajes al servidor.
+- “Restablecer” en `create` (antes de crear) restablece localmente a 8 / 2 / 10 / random / medium.
+- En `lobby` host, “Restablecer” emite `client.resetConfig`.
+- La UI aplica el `server.roomUpdate` resultante. En v1 el servidor fija 8 / 4 / 10 / random / medium (o el número actual de jugadores si hay más de 4).
+- Confirmar visualmente con un toast o anuncio: “Configuración aleatorizada” o “Configuración restablecida”.
 - No salir de la sala, no perder jugadores, no reiniciar la partida.
 
 ### 4.3 Código de sala y copiar
@@ -622,8 +623,8 @@ Normalización:
 ### 6.1 Configuración
 
 - Sin red: no se abre WebSocket ni se envían mensajes `client.*`.
-- Valores iniciales: tamaño 9, jugadores 2, paredes 10, spawn `random`, distancia de meta `medium` (o la última elegida y guardada en `quoridor.prefs`).
-- Botón “Restablecer” en la cabecera, junto al título; vuelve a esos valores en local, sin llamar a `client.resetConfig`.
+- Valores iniciales: tamaño 8, jugadores 2, paredes 10, spawn `random`, distancia de meta `medium` (o la última elegida y guardada en `quoridor.prefs`).
+- Botones “Aleatorizar” y “Restablecer” en la cabecera, junto al título. “Aleatorizar” cambia tamaño, paredes, spawn y distancia de meta, pero conserva el número de jugadores, sus nombres y sus colores. “Restablecer” vuelve a los valores iniciales en local, sin llamar a `client.resetConfig`.
 - Los selectores Tablero, Jugadores y Aparición comparten una misma fila en escritorio; en móvil se apilan.
 - La fila ancha de Paredes se divide en dos: el selector de paredes a la izquierda y Distancia de meta a la derecha; en móvil se apilan.
 - Selector **exacto** de número de jugadores locales: 2–8. No es un máximo; se crean exactamente esos jugadores.
@@ -944,7 +945,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
   - Flechas navegan entre anclas legales de la orientación actual; `Enter`/`Espacio` coloca; `Escape` oculta el preview.
 - Los botones H/V solo existen en móvil (< 768 px); en escritorio se mantiene la interacción libre sin selector.
 - No mostrar previews de paredes ilegales, sin paredes restantes, fuera de turno o durante reconexión.
-- Contador de paredes restantes visible en el panel y en el footer; no descontar hasta `server.gameState`.
+- Contador de paredes restantes visible en la tarjeta del jugador y en el panel lateral; no descontar hasta `server.gameState`.
 - Al colocar:
   - Enviar `client.placeWall` con `{ orientation, x, y }`.
   - Deshabilitar acciones de juego hasta respuesta.
@@ -975,7 +976,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
   - Al volver de una pestaña oculta, descartar la estimación local y esperar el siguiente tick/estado.
 - Visual:
   - Aro o barra en la tarjeta activa + número entero de segundos.
-  - Barra en el footer propio con `transform: scaleX(remaining / duration)` y `transform-origin: left`, donde `duration` es `turnSeconds` (30 o 15).
+  - Barra en el panel lateral con `transform: scaleX(remaining / duration)` y `transform-origin: left`, donde `duration` es `turnSeconds` (30 o 15).
   - Últimos 5 s: color `--color-danger`, texto “Quedan `<n>` segundos”; sin pulsos si `prefers-reduced-motion`.
 - Accesibilidad:
   - Contenedor con `role="timer"` y texto actualizado; o `role="progressbar"` con `aria-valuemin="0"`, `aria-valuemax` igual a `turnSeconds` (30 o 15), `aria-valuenow` y `aria-valuetext`.
@@ -1006,7 +1007,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
   - `info`: 4 s.
   - `warning`: 6 s.
   - `error`: 8 s o persistente hasta cierre si requiere acción.
-- No usar toasts para información crítica que deba permanecer (por ejemplo, “Tu turno”): eso va en el panel/footer.
+- No usar toasts para información crítica que deba permanecer (por ejemplo, “Tu turno”): eso va en el panel lateral.
 - Ejemplos:
 
 | Nivel | Ejemplo | Origen |
@@ -1031,7 +1032,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 | Otro jugador desconectado | Tarjeta con badge “Fantasma” + toast informativo. | La partida continúa; no bloquear. |
 | Yo fantasma por `leaveGame` | Overlay “Estás fuera de la partida” / “Modo espectador”. | Observar; no acciones; esperar fin o reconexión permitida. |
 | Yo fantasma por AFK/desconexión | Igual que el anterior + motivo. | Si el socket se cerró, intentar reconectar; si `leaveGame`, no reconectar automáticamente. |
-| Turno de otro | Footer “Turno de `<nombre>`”; sin puntos legales. | Deshabilitar movimiento/pared; timer activo en su tarjeta. |
+| Turno de otro | Panel lateral “Turno de `<nombre>`”; sin puntos legales. | Deshabilitar movimiento/pared; timer activo en su tarjeta. |
 | Fin de partida | «Partida finalizada» centrado y semitransparente sobre el tablero; el lateral de `game` pasa a resultado y el tablero se bloquea. | Cancelar animaciones y timers locales. |
 
 Reconexión:
@@ -1420,20 +1421,19 @@ Notas de implementación:
 
 | Breakpoint | Rango | Layout |
 |---|---|---|
-| Desktop | ≥ 1200 px | Grid `main + aside`; aside 320 px; footer 112 px; tablero centrado. |
-| Tablet | 768–1199 px | Grid `main + aside`; aside 280 px y colapsable; header 56 px; footer 104 px. |
-| Móvil | < 768 px | Una columna; aside como cajón; footer compacto; tablero a ancho completo. |
+| Desktop | ≥ 1200 px | Grid `main + aside`; aside 320 px; tablero centrado. |
+| Tablet | 768–1199 px | Grid `main + aside`; aside 280 px y colapsable; header 56 px. |
+| Móvil | < 768 px | Una columna; aside como cajón; tablero a ancho completo. |
 
 ### 11.2 Reordenación de paneles
 
-- **Desktop:** header, main (izquierda), aside (derecha), footer a todo el ancho.
+- **Desktop:** header, main (izquierda) y aside (derecha), sin pie de página.
 - **Tablet:** aside visible pero colapsable mediante botón “Jugadores (`n`)” en el header; al colapsar, el tablero ocupa el ancho.
 - **Móvil:**
   - Header compacto: código, estado y botón “Jugadores”.
   - Tablero primero, centrado y sin panel lateral permanente.
-  - Footer propio debajo del tablero o fijo en la parte inferior, sin tapar el tablero.
   - Toasts en la parte superior, por debajo del header.
-- El orden del DOM debe ser lógico: header → main (tablero) → aside → footer. En móvil, el aside se convierte en diálogo/cajón y no debe quedar antes del tablero en el orden de tabulación.
+- El orden del DOM debe ser lógico: header → main (tablero) → aside. En móvil, el aside se convierte en diálogo/cajón y no debe quedar antes del tablero en el orden de tabulación.
 
 ### 11.3 Panel lateral colapsable
 
@@ -1464,12 +1464,9 @@ Notas de implementación:
 - Tablero:
   - Evitar gestos de arrastre que interfieran con scroll.
   - Si el tablero no cabe al tamaño mínimo, contenedor con `overflow: auto` y sombra/fade para indicar scroll.
-- Footer móvil:
-  - No tapar la última fila del tablero; usar `padding-block-end: env(safe-area-inset-bottom)`.
-  - Controles de accesibilidad en un menú desplegable si no caben.
 - Orientación:
   - Portrait: tablero centrado, panel como cajón.
-  - Landscape: header y footer compactos; tablero al máximo; panel como cajón para no robar ancho.
+  - Landscape: header compacto; tablero al máximo; panel como cajón para no robar ancho.
 - No bloquear zoom: no `maximum-scale=1` ni `user-scalable=no`; permitir zoom de texto y pellizco.
 - En pantallas muy pequeñas, priorizar legibilidad sobre mostrar todos los paneles; nunca reducir una celda por debajo de 12 px.
 
@@ -1748,13 +1745,13 @@ Notas:
 
 ### 15.1 Criterios visuales
 
-- La pantalla de partida cabe sin scroll vertical en 1366 × 768 con header, footer y aside; el aside tiene scroll propio.
+- La pantalla de partida cabe sin scroll vertical en 1366 × 768 con header y aside; el aside tiene scroll propio.
 - El tablero mantiene celdas cuadradas, gap uniforme, metas legibles y fichas centradas en 8 × 8, 12 × 12 y 16 × 16.
 - Ningún texto o control se solapa; los nombres largos se truncan sin romper filas.
 - Los 8 colores de jugador disponibles son distinguibles entre sí y su texto blanco cumple contraste.
 - El estado de turno, fantasma y conexión se entiende sin depender solo del color.
 - Los estados hover, focus, active, disabled, pending y error son visualmente distintos.
-- En móvil, el tablero, el footer y el cajón de jugadores son usables con una mano y sin zoom accidental.
+- En móvil, el tablero y el cajón de jugadores son usables con una mano y sin zoom accidental.
 - Los modales y overlays no dejan el foco atrapado al cerrarse ni permiten interactuar con el fondo.
 - Las animaciones son sutiles y desaparecen con `prefers-reduced-motion`.
 
@@ -1764,7 +1761,8 @@ Notas:
 - [ ] Home: alias vacío, de 1 carácter, de 17 caracteres o con caracteres prohibidos deshabilita las 4 acciones y muestra error inline.
 - [ ] Home: alias de 2–16 caracteres con acentos se persiste y se muestra con `textContent`; emoji, 1 carácter y 17 caracteres se rechazan.
 - [ ] Home: “Cómo jugar” cierra con Escape, clic fuera y botón; el foco se restaura.
-- [ ] Crear: defaults 9 / 2 / 10 / random visibles y enviados al crear la sala.
+- [ ] Crear: defaults 8 / 2 / 10 / random visibles y enviados al crear la sala.
+- [ ] Crear: “Aleatorizar” cambia tamaño, paredes, spawn y distancia de meta sin tocar `maxPlayers`; “Restablecer” vuelve a 8 / 2 / 10 / random / medium.
 - [ ] Crear: límites 8–16, 2–8, 1–20; no se puede bajar `maxPlayers` por debajo de los jugadores actuales.
 - [ ] Lobby host: cambios de configuración se envían con debounce y se reflejan tras `roomUpdate`.
 - [ ] Lobby host: “Restablecer” emite `client.resetConfig` y muestra el snapshot efectivo del servidor.
@@ -1776,6 +1774,7 @@ Notas:
 - [ ] Unirse: errores `ROOM_NOT_FOUND`, `ROOM_FULL` y `GAME_ALREADY_STARTED` (mapeado de `GAME_STARTED`) muestran mensajes claros.
 - [ ] Unirse: timeout no reenvía a ciegas; el reintento es manual y no duplica la entrada.
 - [ ] Local: selector exacto 2–8, nombres/colores editables sin duplicados, reset local.
+- [ ] Local: “Aleatorizar” cambia tamaño, paredes, spawn y distancia de meta sin tocar jugadores, nombres ni colores.
 - [ ] Local: el tablero pasa al siguiente jugador sin pantalla de turno; foco, anuncio y temporizador se reinician.
 - [ ] Local: salir de la partida pide confirmación y vuelve a la configuración; revancha funciona.
 - [ ] Partida 2 jugadores / tablero 8: layout, turnos, metas y paredes correctos.

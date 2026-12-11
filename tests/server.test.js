@@ -435,8 +435,8 @@ test('updateConfig y resetConfig', { timeout: 10000 }, async (t) => {
   assert.equal(ctx.app.manager.rooms.get(code).config.goalDistance, 'short');
 
   send(a.ws, 'client.resetConfig', {}, 'cfg-reset');
-  const resetA = await expectMessage(watcherA, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 12);
-  const resetB = await expectMessage(watcherB, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 12);
+  const resetA = await expectMessage(watcherA, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 8);
+  const resetB = await expectMessage(watcherB, (msg) => msg.type === 'server.roomUpdate' && msg.payload.config.size === 8);
   assert.equal(resetA.payload.config.wallsPerPlayer, 10);
   assert.equal(resetA.payload.config.spawnMode, 'random');
   assert.equal(resetA.payload.config.goalDistance, 'medium');
@@ -695,7 +695,7 @@ test('matchmaking: espera a 8 jugadores y empareja en cuanto llegan', { timeout:
   send(players[7].ws, 'client.quickPlay', {}, 'quick-7');
   const searchingLast = await expectMessage(watchers[7], (msg) => msg.type === 'server.matchSearching' && msg.requestId === 'quick-7');
   assert.equal(searchingLast.payload.config.maxPlayers, 8);
-  assert.equal(searchingLast.payload.config.size, 12);
+  assert.equal(searchingLast.payload.config.size, 8);
   assert.equal(searchingLast.payload.queueSize, 8);
 
   const foundFirst = await expectMessage(watchers[0], (msg) => msg.type === 'server.matchFound', 1000);

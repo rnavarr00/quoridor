@@ -334,15 +334,6 @@ a {
   padding: var(--space-5) var(--space-4) var(--space-6);
 }
 
-.site-footer {
-  padding: var(--space-3) var(--space-4);
-  border-block-start: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-xs);
-  text-align: center;
-}
-
 /* Pantallas controladas por ui.js mediante el atributo hidden */
 .screen {
   display: block;
@@ -792,10 +783,6 @@ body[data-screen="home"] {
     var(--color-bg);
 }
 
-body[data-screen="home"] .site-footer {
-  display: none;
-}
-
 body[data-screen="home"] .app-main {
   display: flex;
   flex: 1 1 auto;
@@ -1202,6 +1189,12 @@ body[data-screen="home"] .app-main {
   gap: var(--space-2);
 }
 
+.page-heading__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
 .page-heading h1 {
   font-size: clamp(1.6rem, 3vw, 2.25rem);
   letter-spacing: -0.01em;
@@ -1523,10 +1516,6 @@ body[data-screen="home"] .app-main {
 /* --------------------------------------------------------------------------
    10. Pantalla de partida — layout
    -------------------------------------------------------------------------- */
-body[data-screen="game"] .site-footer {
-  display: none;
-}
-
 body[data-screen="game"] .app-main {
   inline-size: 100%;
   max-inline-size: none;

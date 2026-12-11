@@ -472,3 +472,12 @@ Los archivos de texto usan finales de lÃ­nea LF.
 - **Tareas derivadas:**
   - [ ] Probar en navegador partidas `central` en tableros impares con 2, 4, 5 y 8 jugadores y comprobar la cruz, el perímetro 3x3 y el centro vacío.
   - [ ] Probar en tableros pares con 2, 4, 5 y 8 jugadores que con 4 o menos se usan las cuatro casillas centrales y que con 5 o más se mantiene el anillo 4x4.
+
+## 2026-12-11 - Sin pie de página, tablero 8x8 por defecto y botón Aleatorizar
+
+- **Petición:** quitar la barra inferior con el texto “Quoridor Arena · Cliente web sin frameworks · El servidor es la autoridad de la partida”; fijar el tablero por defecto en 8x8 para partidas casuales, crear sala y partida local; y añadir un botón que aleatorice las opciones de configuración (excepto jugadores) en crear sala y partida local.
+- **Solución/respuesta:** se eliminó el `<footer class="site-footer">` de `public/index.html`, sus estilos en `public/css/styles.css` y su referencia en `setBackgroundInert()` de `public/js/ui.js`. Los defaults `size` pasan a 8 en `CREATE_DEFAULT_CONFIG`, `LOCAL_DEFAULT_CONFIG` y `SERVER_RESET_CONFIG` de `public/js/state.js`, en `DEFAULT_CONFIG`, `LOCAL_DEFAULT_CONFIG` y `CASUAL_CONFIG` de `src/core/constants.js`, y en `Room.resetConfig()`. Se añadieron los botones `#create-randomize` y `#local-randomize` con estilo `.page-heading__actions`; `randomizeCreateConfig()` conserva `maxPlayers` y `randomizeLocalConfig()` conserva cantidad, nombres y colores de jugadores, mientras ambos aleatorizan tamaño 8–16, paredes 1–20, spawn y distancia de meta. Se deshabilitan durante operaciones pendientes y anuncian el cambio. Se actualizaron `docs/rules.md`, `docs/ui.md` y `docs/network.md`, y se añadió un test que comprueba los defaults 8x8. `npm test` pasa 62/62, `npm run check`, `node --check` de los JS tocados, `git diff --check` y la comprobación de CR (0) pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en navegador que el pie desaparece en crear, unirse, local, cola y lobby, y que no queda espacio reservado.
+  - [ ] Verificar que crear sala y partida local arrancan con tablero 8 y que el lobby vuelve a 8 al restablecer.
+  - [ ] Probar “Aleatorizar” repetidamente en ambas pantallas y confirmar que no cambia jugadores, nombres ni colores.

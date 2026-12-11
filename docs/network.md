@@ -289,7 +289,7 @@ El estado interno no se serializa directamente. `Room.getLobbySnapshot()` y `Roo
 
 ```json
 {
-  "size": 12,
+  "size": 8,
   "maxPlayers": 4,
   "wallsPerPlayer": 10,
   "spawnMode": "random",
@@ -300,7 +300,7 @@ El estado interno no se serializa directamente. `Room.getLobbySnapshot()` y `Roo
 
 | Campo | Tipo | Default | Rango / valores | Editable por host |
 |---|---|---|---:|---|
-| `size` | entero | `12` | 8..16 | Sí, solo en lobby |
+| `size` | entero | `8` | 8..16 | Sí, solo en lobby |
 | `maxPlayers` | entero | `4` | 2..8 | Sí, solo en lobby |
 | `wallsPerPlayer` | entero | `10` | 1..20 | Sí, solo en lobby |
 | `spawnMode` | string | `"random"` | `random` \| `central` \| `perimeter` | Sí, solo en lobby |
@@ -380,7 +380,7 @@ Un `joinRoom` a una partida en curso nunca convierte al jugador en fantasma ni p
 `client.resetConfig`:
 
 - Solo host y solo en lobby.
-- Restablece `size:12`, `wallsPerPlayer:10`, `spawnMode:"random"`, `goalDistance:"medium"`, `turnSeconds:30`.
+- Restablece `size:8`, `wallsPerPlayer:10`, `spawnMode:"random"`, `goalDistance:"medium"`, `turnSeconds:30`.
 - `maxPlayers` vuelve a `4`, salvo que haya más de 4 jugadores en la sala; en ese caso se fija al número actual de jugadores (5..8) para mantener la configuración válida. El `roomUpdate` refleja el valor efectivo.
 - Difunde `server.roomUpdate`.
 
@@ -446,7 +446,7 @@ Aunque el jugador tenga una configuración guardada, la partida casual usa siemp
 
 ```json
 {
-  "size": 12,
+  "size": 8,
   "maxPlayers": 8,
   "wallsPerPlayer": 10,
   "spawnMode": "random",
@@ -603,7 +603,7 @@ PublicGameState = ver §6
   "type": "client.createRoom",
   "requestId": "req-10",
   "payload": {
-    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random" },
+    "config": { "size": 8, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random" },
     "alias": "Ana"
   }
 }
@@ -616,7 +616,7 @@ PublicGameState = ver §6
   "payload": {
     "roomCode": "AB12CD",
     "hostPlayerId": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d",
-    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
+    "config": { "size": 8, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
     "players": [
       { "id": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d", "name": "Ana", "colorIndex": 0, "isHost": true, "connected": true, "ghost": false }
     ],
@@ -640,7 +640,7 @@ PublicGameState = ver §6
   "payload": {
     "roomCode": "AB12CD",
     "hostPlayerId": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d",
-    "config": { "size": 12, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
+    "config": { "size": 8, "maxPlayers": 4, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 },
     "players": [
       { "id": "8f14e45f-ceea-4e7c-9a0e-6b1d2f3a4c5d", "name": "Ana", "colorIndex": 0, "isHost": true, "connected": true, "ghost": false },
       { "id": "2b7c9d10-3f4a-4b5c-8d6e-7f8091a2b3c4", "name": "Luis", "colorIndex": 1, "isHost": false, "connected": true, "ghost": false }
@@ -759,7 +759,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
   "payload": {
     "position": 1,
     "queueSize": 1,
-    "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
+    "config": { "size": 8, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
   }
 }
 ```
@@ -776,7 +776,7 @@ En el segundo turno inválido acumulado se envía además `server.toast` y `serv
       "4c1d2e3f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
       "6d2e3f4a-5b6c-4d7e-8f90-1a2b3c4d5e6f"
     ],
-    "config": { "size": 12, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
+    "config": { "size": 8, "maxPlayers": 8, "wallsPerPlayer": 10, "spawnMode": "random", "goalDistance": "medium", "turnSeconds": 30 }
   }
 }
 ```

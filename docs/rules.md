@@ -33,7 +33,7 @@ correspondiente de este documento.
 
 | Decisión | Valor canónico | Referencia |
 |---|---|---|
-| `size` | entero `8 .. 16` (default `9`) | §1.3, §1.5 |
+| `size` | entero `8 .. 16` (default `8`) | §1.3, §1.5 |
 | `playerCount` | entero `2 .. 8` (default `2`) | §1.5 |
 | `wallsPerPlayer` | `10` por defecto | §1.5 |
 | `turnSeconds` | entero fijo `30` como límite base; el servidor puede aplicar 15 s por turno según las paredes | §1.5, §9 |
@@ -77,7 +77,7 @@ fuera (ver §9).
 - Celdas: `(r, c)` con `0 <= r < size` y `0 <= c < size`.
 - Intersecciones (anclas de pared): `(x, y)` con `0 <= x < size - 1` y `0 <= y < size - 1`.
   `x` es la **columna** e `y` es la **fila**.
-- `size = 9` es el valor por defecto, equivalente al Quoridor clásico 9x9 (8x8 huecos internos).
+- `size = 8` es el valor por defecto.
 - Los cuatro vecinos ortogonales de `(r, c)` son:
   - Norte: `(r - 1, c)`
   - Sur: `(r + 1, c)`
@@ -170,7 +170,7 @@ interface GameConfig {
 
 | Campo | Por defecto | Rango válido |
 |---|---|---|
-| `size` | `9` | `8 .. 16` |
+| `size` | `8` | `8 .. 16` |
 | `playerCount` | `2` | `2 .. 8` |
 | `wallsPerPlayer` | `10` | `1 .. 20` |
 | `spawnMode` | `'random'` | `'random' | 'central' | 'perimeter'` |
@@ -941,7 +941,7 @@ function setGhost(playerId: string, ghost: boolean): ActionResult;
 ## 12. Matriz de pruebas
 
 Cada caso: **setup**, **acción**, **resultado esperado**, **error esperado** (si aplica).
-`size` por defecto 9, `playerCount` 2, salvo indicación. Los goals se indican explícitamente
+`size` por defecto 8, `playerCount` 2, salvo indicación. Los goals se indican explícitamente
 cuando el caso los necesita.
 
 | # | Escenario | Setup | Acción | Resultado | Error |

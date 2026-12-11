@@ -253,7 +253,7 @@ export class Room {
     this.assertLobbyPhase();
     if (playerId !== this.hostPlayerId) throw new ProtocolError('NOT_HOST');
     this.config = {
-      size: 12,
+      size: 8,
       maxPlayers: Math.max(4, this.players.size),
       wallsPerPlayer: 10,
       spawnMode: 'random',

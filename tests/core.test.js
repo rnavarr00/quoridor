@@ -15,8 +15,11 @@ import {
   perimeterSpawnCells,
   sampleWithoutReplacement,
   goalDistance,
+  DEFAULT_CONFIG,
   DEFAULT_MAX_ATTEMPTS,
   DEFAULT_NODE_BUDGET,
+  CASUAL_CONFIG,
+  LOCAL_DEFAULT_CONFIG as CORE_LOCAL_DEFAULT_CONFIG,
   SPAWN_MODES,
   manhattan,
   cellKey,
@@ -27,9 +30,12 @@ import {
   colorHex,
   colorVar,
   configSummary,
+  CREATE_DEFAULT_CONFIG,
+  LOCAL_DEFAULT_CONFIG as UI_LOCAL_DEFAULT_CONFIG,
   PLAYER_COLORS,
   PLAYER_COLOR_NAMES,
   sanitizeConfig,
+  SERVER_RESET_CONFIG,
 } from '../public/js/state.js';
 
 const CONFIG = {
@@ -753,6 +759,15 @@ test('presupuestos por defecto y normalización sin INVALID_ATTEMPTS', () => {
     nodeBudget: 1.5,
   });
   assert.deepEqual(base, normalized);
+});
+
+test('los valores por defecto usan un tablero 8x8', () => {
+  assert.equal(DEFAULT_CONFIG.size, 8);
+  assert.equal(CORE_LOCAL_DEFAULT_CONFIG.size, 8);
+  assert.equal(CASUAL_CONFIG.size, 8);
+  assert.equal(CREATE_DEFAULT_CONFIG.size, 8);
+  assert.equal(UI_LOCAL_DEFAULT_CONFIG.size, 8);
+  assert.equal(SERVER_RESET_CONFIG.size, 8);
 });
 
 test('la configuración exige al menos una pared por jugador', () => {
