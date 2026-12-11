@@ -7,6 +7,7 @@ import {
 } from './state.js';
 
 const DEFAULT_WALL_HIT_RADIUS = 3;
+const DEFAULT_WALL_TOUCH_RADIUS = 0;
 
 function toCell(value) {
   if (!value || typeof value !== 'object') return null;
@@ -165,18 +166,32 @@ export class BoardRenderer {
     this.hoverGoalSourceKey = null;
     this.previewGoalKeys = new Set();
     this.pieceByCell = new Map();
+    this.mobileQuery = typeof window.matchMedia === 'function'
+      ? window.matchMedia('(max-width: 767px)')
+      : null;
+    this.isMobile = Boolean(this.mobileQuery?.matches);
+    this.wallMode = !this.isMobile;
     this.wallHitRadius = DEFAULT_WALL_HIT_RADIUS;
+    this.wallTouchRadius = DEFAULT_WALL_TOUCH_RADIUS;
     this.refreshWallHitRadius();
-    if (typeof window.matchMedia === 'function') {
-      const query = window.matchMedia('(max-width: 767px)');
-      query.addEventListener?.('change', () => this.refreshWallHitRadius());
-    }
+    this.mobileQuery?.addEventListener?.('change', () => this.onMobileChange());
+  }
+
+  onMobileChange() {
+    this.isMobile = Boolean(this.mobileQuery?.matches);
+    this.wallMode = !this.isMobile;
+    this.refreshWallHitRadius();
+    this.hidePreview();
+    this.refreshWallHints();
+    this.refreshWallInteractivity();
   }
 
   refreshWallHitRadius() {
-    const raw = getComputedStyle(this.el).getPropertyValue('--wall-hit-radius');
-    const parsed = Number.parseFloat(raw);
+    const style = getComputedStyle(this.el);
+    const parsed = Number.parseFloat(style.getPropertyValue('--wall-hit-radius'));
     this.wallHitRadius = Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_WALL_HIT_RADIUS;
+    const touchParsed = Number.parseFloat(style.getPropertyValue('--wall-touch-radius'));
+    this.wallTouchRadius = Number.isFinite(touchParsed) && touchParsed >= 0 ? touchParsed : DEFAULT_WALL_TOUCH_RADIUS;
   }
 
   setHandlers({ onMove, onWall, onRotate, onAnnounce } = {}) {
@@ -291,6 +306,7 @@ export class BoardRenderer {
     this.canAct = options.canAct !== false;
     this.pending = Boolean(options.pending);
     this.finished = Boolean(options.finished);
+    if (this.finished) this.wallMode = !this.isMobile;
 
     this.el.classList.toggle('is-pending', this.pending);
     this.el.classList.toggle('is-finished', this.finished);
@@ -503,7 +519,8 @@ export class BoardRenderer {
   }
 
   refreshWallInteractivity() {
-    const legal = this.legalWallsByOrientation[this.orientation] || new Set();
+    const active = !this.isMobile || this.wallMode;
+    const legal = active ? (this.legalWallsByOrientation[this.orientation] || new Set()) : new Set();
     const firstAnchor = this.anchorKeyFromWallKey([...legal][0] || '');
     const activeWallKey = this.activeAnchorKey
       ? this.wallKey(this.orientation, ...this.activeAnchorKey.split(',').map(Number))
@@ -521,10 +538,36 @@ export class BoardRenderer {
     this.refreshCellTabIndex();
   }
 
+  setWallOrientation(orientation) {
+    if (orientation !== 'H' && orientation !== 'V') return;
+    this.orientation = orientation;
+    this.wallMode = true;
+    this.hidePreview();
+    this.refreshWallHints();
+    this.refreshWallInteractivity();
+    if (this.options.onAnnounce) {
+      this.options.onAnnounce(`Pared ${orientation === 'H' ? 'horizontal' : 'vertical'} seleccionada.`);
+    }
+  }
+
+  clearWallMode() {
+    if (!this.wallMode) return;
+    this.wallMode = false;
+    this.hidePreview();
+    this.refreshWallHints();
+    this.refreshWallInteractivity();
+  }
+
+  getActiveWallOrientation() {
+    if (this.isMobile && !this.wallMode) return null;
+    return this.orientation;
+  }
+
   rotateWall() {
     const previousAnchor = this.activeAnchorKey;
     const next = this.orientation === 'H' ? 'V' : 'H';
     this.orientation = next;
+    this.wallMode = true;
     this.hidePreview();
     const nextWallKey = previousAnchor
       ? this.wallKey(next, ...previousAnchor.split(',').map(Number))
@@ -532,6 +575,7 @@ export class BoardRenderer {
     this.activeAnchorKey = nextWallKey && this.legalWallsByOrientation[next]?.has(nextWallKey)
       ? previousAnchor
       : null;
+    this.refreshWallHints();
     this.refreshWallInteractivity();
     if (this.options.onRotate) this.options.onRotate(next);
     if (this.activeAnchorKey) this.focusAnchor(this.activeAnchorKey);
@@ -686,16 +730,21 @@ export class BoardRenderer {
     if (this.finished) return;
     const cell = event.target.closest('.board__cell');
     if (cell) {
-      if (!this.isMyTurn || !this.canAct || this.pending) return;
       const key = this.cellKey(Number(cell.dataset.x), Number(cell.dataset.y));
-      if (!this.legalMoves.has(key)) return;
-      this.setActiveCell(Number(cell.dataset.x), Number(cell.dataset.y));
-      if (this.options.onMove) this.options.onMove({ x: Number(cell.dataset.x), y: Number(cell.dataset.y) });
+      if (this.isMyTurn && this.canAct && !this.pending && this.legalMoves.has(key)) {
+        this.clearWallMode();
+        this.setActiveCell(Number(cell.dataset.x), Number(cell.dataset.y));
+        if (this.options.onMove) this.options.onMove({ x: Number(cell.dataset.x), y: Number(cell.dataset.y) });
+        return;
+      }
+      if (!this.isMobile || !this.wallMode) return;
+    } else if (this.isMobile && !this.wallMode) {
       return;
     }
     const hint = (event.detail > 0 ? this.findHintNearPointer(event) : null)
       || event.target.closest('.board__wall-hint');
     if (hint) {
+      if (this.isMobile && hint.dataset.orientation !== this.orientation) return;
       event.preventDefault();
       this.placeWallAt(hint.dataset.x, hint.dataset.y, hint.dataset.orientation);
       return;
@@ -800,16 +849,18 @@ export class BoardRenderer {
     const px = event.clientX;
     const py = event.clientY;
     if (!Number.isFinite(px) || !Number.isFinite(py)) return null;
+    const pad = this.isMobile && this.wallMode ? this.wallTouchRadius : 0;
     let best = null;
     let bestDistance = Infinity;
     for (const hint of this.hintEls.values()) {
+      if (this.isMobile && hint.dataset.orientation !== this.orientation) continue;
       const rect = hint.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
       const dx = Math.max(rect.left - px, 0, px - rect.right);
       const dy = Math.max(rect.top - py, 0, py - rect.bottom);
       if (hint.dataset.orientation === 'H') {
-        if (dy > 0 || dx > this.wallHitRadius) continue;
-      } else if (dx > 0 || dy > this.wallHitRadius) continue;
+        if (dy > pad || dx > this.wallHitRadius + pad) continue;
+      } else if (dx > pad || dy > this.wallHitRadius + pad) continue;
       const centerDistance = Math.hypot(
         px - (rect.left + rect.right) / 2,
         py - (rect.top + rect.bottom) / 2,
@@ -827,12 +878,18 @@ export class BoardRenderer {
     const cell = event.target.closest('.board__cell');
     this.setGoalPreview(cell);
     if (!this.isMyTurn || !this.canAct || this.pending) return;
+    if (this.isMobile && !this.wallMode) {
+      this.clearHoveredCell();
+      this.hidePreview();
+      return;
+    }
     if (cell) {
       this.setHoveredCell(cell);
       return;
     }
     const hint = this.findHintNearPointer(event) || event.target.closest('.board__wall-hint');
-    if (!hint) {
+    const wrongOrientation = hint && this.isMobile && hint.dataset.orientation !== this.orientation;
+    if (!hint || wrongOrientation) {
       this.clearHoveredCell();
       if (!event.target.closest('.board__anchor')) this.hidePreview();
       return;

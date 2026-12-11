@@ -126,7 +126,8 @@ class UI {
       'lobby-title', 'copy-code', 'lobby-status', 'lobby-player-count', 'lobby-players',
       'lobby-error', 'lobby-leave', 'lobby-start', 'lobby-start-hint', 'lobby-config-form',
       'lobby-config-note', 'lobby-size', 'lobby-max-players', 'lobby-walls', 'lobby-walls-value', 'lobby-walls-picker',
-      'lobby-spawn', 'lobby-goal-distance', 'lobby-config-summary', 'lobby-reset', 'board-frame', 'game-room-code',
+'lobby-spawn', 'lobby-goal-distance', 'lobby-config-summary', 'lobby-reset', 'board-frame', 'game-room-code',
+      'wall-mode-controls', 'wall-mode-horizontal', 'wall-mode-vertical',
       'game-copy-code', 'game-status', 'game-connection-dot', 'game-status-text',
       'players-drawer-toggle', 'game-main', 'game-message', 'aside-backdrop', 'game-aside',
       'close-aside', 'game-players', 'pause-game', 'leave-game', 'game-timer', 'timer-value', 'timer-fill',
@@ -388,6 +389,9 @@ class UI {
     this.el.pauseGame?.addEventListener('click', () => this.handlers.onPauseToggle?.());
     this.el.leaveGame?.addEventListener('click', () => this.confirmLeaveGame());
     this.el.gameHowto?.addEventListener('click', () => this.openHowTo());
+
+    this.el.wallModeHorizontal?.addEventListener('click', () => this.selectWallOrientation('H'));
+    this.el.wallModeVertical?.addEventListener('click', () => this.selectWallOrientation('V'));
 
     this.el.gameoverRematch?.addEventListener('click', () => this.handlers.onRematch?.());
     this.el.gameoverLeave?.addEventListener('click', () => this.handlers.onLeaveGameOver?.());
@@ -870,10 +874,16 @@ class UI {
       pending: !finished && Boolean(options.pending),
       finished,
     });
+    const myPlayer = myId ? players.find((player) => player.id === myId) : null;
+    if (this.el.wallModeControls) {
+      if (myPlayer) this.el.wallModeControls.style.setProperty('--player-color', colorVar(myPlayer.colorIndex));
+      else this.el.wallModeControls.style.removeProperty('--player-color');
+    }
     const size = view.board?.size || view.config?.size || 9;
     this.renderGamePlayers(view, myId, size);
     this.updateGameConnection(this.connection);
     this.updateWallControls(view, myId, { ...options, finished });
+    this.updateWallModeControls({ finished, paused: options.paused, pending: options.pending });
     this.updateGameMessage(view, myId, current, options);
     if (finished) {
       this.stopTimer();
@@ -982,6 +992,29 @@ class UI {
       this.el.leaveGame.disabled = true;
     } else {
       this.el.leaveGame.textContent = 'Salir de la partida';
+    }
+  }
+
+  selectWallOrientation(orientation) {
+    if (!this.board) return;
+    this.board.setWallOrientation(orientation);
+    this.updateWallModeControls();
+  }
+
+  updateWallModeControls(options = {}) {
+    const controls = this.el.wallModeControls;
+    if (!controls) return;
+    const active = this.board?.getActiveWallOrientation?.() || null;
+    const finished = Boolean(options.finished);
+    const paused = Boolean(options.paused);
+    const pending = Boolean(options.pending);
+    controls.hidden = finished || paused;
+    for (const [orientation, button] of [['H', this.el.wallModeHorizontal], ['V', this.el.wallModeVertical]]) {
+      if (!button) continue;
+      const pressed = active === orientation;
+      button.setAttribute('aria-pressed', String(pressed));
+      button.classList.toggle('is-active', pressed);
+      button.disabled = finished || paused || pending;
     }
   }
 

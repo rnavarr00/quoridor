@@ -391,6 +391,29 @@ Los archivos de texto usan finales de lÃ­nea LF.
   - [ ] Reiniciar el servidor y verificar con 2 y 4 jugadores que no empieza hasta el cuarto.
   - [ ] Verificar con 8 jugadores que la partida arranca inmediatamente.
 
+## 2026-12-10 - Botones de orientación de pared en móvil
+
+- **Petición:** en la pantalla de partida (local, online y personalizadas), añadir solo en móvil dos botones inferiores sin texto, uno con pared horizontal y otro vertical. El selector de orientación debe mantenerse si el jugador falla o pulsa fuera de una zona válida, y solo debe quitarse al pulsar el otro tipo o una casilla de movimiento.
+- **Solución/respuesta:** se añadió `#wall-mode-controls` con los botones `#wall-mode-horizontal` y `#wall-mode-vertical` dentro de `#game-main`. `BoardRenderer` incorpora `wallMode`, `setWallOrientation()`, `clearWallMode()` y `getActiveWallOrientation()`: en móvil las pistas y anclas solo se activan para la orientación elegida y el modo persiste hasta cambiar de tipo o mover; al terminar la partida se reinicia. Se amplió el área táctil móvil con canales de `clamp(7px, 2vmin, 11px)` y `--wall-touch-radius: 12px`, manteniendo prioridad para las casillas de movimiento legal. `ui.js` sincroniza `aria-pressed`, deshabilita durante acciones pendientes y oculta los controles en pausa/fin. Se actualizó `docs/ui.md`. `npm test` pasa 56/56, `node --check` de `board.js` y `ui.js`, y `git diff --check` pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil (local, online y personalizada) que los botones H/V colocan la orientación correcta, que fallar mantiene el selector y que mover lo desactiva.
+  - [ ] Verificar en escritorio que los botones no aparecen y que la interacción de pared sigue igual.
+
+## 2026-12-10 - Pistas de pared completas y botonera móvil mejorada
+
+- **Petición:** mostrar todas las pistas legales de pared en móvil independientemente del botón H/V seleccionado; agrandar la botonera; pintar la pared de los botones con el color de ficha del usuario.
+- **Solución/respuesta:** `refreshWallHints()` ya no filtra por orientación ni por modo activo en móvil, así que siempre se ven las pistas H y V legales (la orientación seleccionada solo limita dónde se puede colocar y captar el toque). La botonera usa `--wall-mode-size: 56px` y ajusta la reserva de espacio del tablero. El icono de pared toma `--player-color`, que `renderGame()` sincroniza con el color real del jugador, también en el estado activo. Documentado en `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil que se ven ambas orientaciones y que solo se coloca la seleccionada.
+  - [ ] Verificar que el color del icono coincide con la ficha del jugador en local y online.
+
+## 2026-12-10 - Sin scroll lateral en móvil
+
+- **Petición:** eliminar el ligero scroll lateral que aparece en móvil.
+- **Solución/respuesta:** `--board-available` en móvil pasa de `100vw - 2 * var(--space-3)` a `100%`, por lo que el tablero descuenta correctamente el padding de `.board-frame` y deja de desbordar 8 px. Además, `.board-frame` oculta `overflow-x` en móvil como red de seguridad. Documentado en `docs/ui.md`.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil (9×9 y 16×16) que no hay desplazamiento horizontal y que el tablero se ve completo.
+
 ## 2026-12-04 - Precedencia documental y criterio compartido entre agentes
 
 - **Petición:** hacer que el agente de OpenCode del compañero y el propio trabajen con las mismas reglas; importar su método de trabajo y aclarar qué manda cuando la documentación y el código discrepan.

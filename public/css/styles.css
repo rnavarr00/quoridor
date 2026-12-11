@@ -106,6 +106,7 @@
   --board-gap: 4px;
   --wall-thickness: clamp(6px, 1vmin, 10px);
   --wall-hit-radius: 3px;
+  --wall-touch-radius: 0px;
   --board-size: 9;
   --cell-size: 48px;
 }
@@ -1607,6 +1608,11 @@ body[data-screen="game"] .app-main {
   background: var(--color-surface-2);
 }
 
+/* Selector de pared en móvil */
+.wall-mode-controls {
+  display: none;
+}
+
 .connection-dot {
   display: inline-block;
   flex: 0 0 auto;
@@ -3090,8 +3096,10 @@ html[data-theme="dark"][data-contrast="on"] {
     --site-header-height: 56px;
     --panel-width: 100%;
     --board-gap: 3px;
-    --wall-thickness: clamp(5px, 1.2vmin, 8px);
-    --wall-hit-radius: 4px;
+    --wall-thickness: clamp(7px, 2vmin, 11px);
+    --wall-hit-radius: 5px;
+    --wall-touch-radius: 12px;
+    --wall-mode-size: 56px;
   }
 
   body {
@@ -3255,10 +3263,72 @@ html[data-theme="dark"][data-contrast="on"] {
     min-block-size: 0;
   }
 
+  .board-frame {
+    padding-block-end: calc(var(--wall-mode-size) + var(--space-3));
+    overflow-x: hidden;
+  }
+
+  .wall-mode-controls {
+    position: absolute;
+    inset-block-end: var(--space-2);
+    inset-inline: 0;
+    z-index: calc(var(--z-header) + 1);
+    display: flex;
+    justify-content: center;
+    gap: var(--space-3);
+    pointer-events: none;
+  }
+
+  .wall-mode-button {
+    display: grid;
+    place-items: center;
+    inline-size: var(--wall-mode-size);
+    block-size: var(--wall-mode-size);
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--player-color, var(--color-text-muted));
+    box-shadow: var(--shadow-sm);
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+
+  .wall-mode-button[aria-pressed="true"] {
+    border-color: var(--player-color, var(--color-accent));
+    background: color-mix(in srgb, var(--player-color, var(--color-accent)) 18%, var(--color-surface));
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--player-color, var(--color-accent)) 50%, transparent);
+  }
+
+  .wall-mode-button:disabled {
+    opacity: 0.45;
+  }
+
+  .wall-mode-button:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .wall-mode-button__icon {
+    display: block;
+    border-radius: var(--radius-pill);
+    background: currentColor;
+  }
+
+  .wall-mode-button__icon--h {
+    inline-size: 64%;
+    block-size: 9px;
+  }
+
+  .wall-mode-button__icon--v {
+    inline-size: 9px;
+    block-size: 64%;
+  }
+
   .board {
     --board-available: min(
-      calc(100vw - 2 * var(--space-3)),
-      calc(100dvh - var(--site-header-height) - 2 * var(--space-2) - 2 * var(--space-1))
+      100%,
+      calc(100dvh - var(--site-header-height) - 2 * var(--space-2) - 2 * var(--space-1) - var(--wall-mode-size) - var(--space-4))
     );
     --cell-size: clamp(
       12px,

@@ -924,17 +924,25 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 - Anclas válidas: `x` e `y` de 0 a `size - 2`.
 - Cada ancla es una intersección entre celdas; puede alojar una pared H, V o ambas cruzadas.
 - Se renderiza un botón de ancla por intersección para teclado; las anclas legales reciben `data-legal="true"` y un único `tabIndex` móvil (roving).
-- El ratón **no necesita modo ni atajo**:
+- El ratón **no necesita modo ni atajo** (escritorio):
   - Todas las paredes legales (H y V) se muestran como pistas visuales sobre los canales, en el color del jugador en turno y con `pointer-events: none` para que no tapen las celdas.
   - Si el cursor está sobre una celda, gana la celda: se ocultan pista, preview y ancla, y el click mueve la ficha si el destino es legal; en esa zona nunca se coloca una pared.
   - Solo al estar en un canal (fuera de las celdas) se resalta la pista legal más cercana y se muestra el preview con el color del jugador.
   - Un click en el canal dentro del radio de esa pista coloca la pared inmediatamente.
   - Si H y V se solapan, gana la pista cuyo centro esté más cerca del cursor.
-  - El radio de captura `--wall-hit-radius` (3 px en escritorio, 4 px en móvil) se aplica solo a lo largo del canal; no entra en las filas ni columnas de celdas. El `::after` del ancla es solo visual (`pointer-events: none`) y usa el mismo radio sin ampliar `--wall-thickness`.
+  - El radio de captura `--wall-hit-radius` (3 px en escritorio, 5 px en móvil) se aplica solo a lo largo del canal; no entra en las filas ni columnas de celdas. El `::after` del ancla es solo visual (`pointer-events: none`) y usa el mismo radio sin ampliar `--wall-thickness`.
+- En móvil, la pantalla de partida muestra dos botones inferiores sin texto: pared horizontal y pared vertical (`#wall-mode-horizontal`, `#wall-mode-vertical`).
+  - Todas las pistas legales (H y V) se muestran siempre, independientemente del botón seleccionado, en el color del jugador en turno.
+  - Al pulsar un botón se activa ese tipo de pared (`aria-pressed="true"`) y se habilitan sus anclas; el otro tipo deja de ser colocable, aunque sus pistas sigan visibles como referencia.
+  - Fallar o pulsar fuera de una zona válida no desactiva el selector.
+  - El selector solo se desactiva al pulsar el otro tipo de pared o al pulsar una casilla de movimiento legal; en ese caso se mueve y se limpia el modo.
+  - El modo activo se conserva entre renders y turnos hasta que el usuario lo cambie o mueva la ficha. Al terminar la partida se reinicia.
+  - Con el modo activo se usa `--wall-touch-radius` (12 px en móvil) para ampliar la captura alrededor de la pista; las casillas de movimiento legal siempre tienen prioridad y nunca colocan pared.
+  - Los botones miden `--wall-mode-size` (56 px en móvil) y el icono de pared usa el color de ficha del usuario (`--player-color`).
 - Teclado:
   - `H` por defecto; `R` alterna la orientación del ancla enfocada y se anuncia.
   - Flechas navegan entre anclas legales de la orientación actual; `Enter`/`Espacio` coloca; `Escape` oculta el preview.
-- No hay botones “Pared” ni “Rotar”.
+- Los botones H/V solo existen en móvil (< 768 px); en escritorio se mantiene la interacción libre sin selector.
 - No mostrar previews de paredes ilegales, sin paredes restantes, fuera de turno o durante reconexión.
 - Contador de paredes restantes visible en el panel y en el footer; no descontar hasta `server.gameState`.
 - Al colocar:
@@ -954,7 +962,7 @@ Posicionamiento exacto de paredes (coordenadas 1-based de CSS Grid, según `boar
 - **Animación:** escala/opacidad de 120–160 ms; en `prefers-reduced-motion`, aparición inmediata.
 - **Relación con celdas:** las paredes no deben tapar fichas ni puntos de movimiento; las fichas tienen `z-index` superior.
 - **Accesibilidad:** `aria-label` “Pared horizontal entre C4 y C5” / “Pared vertical entre D4 y E4”; las paredes colocadas son contenido estático, no botones.
-- **Responsive:** en pantallas estrechas se reduce el tamaño máximo de celda, pero el canal de pared se mantiene visible y las pistas siguen siendo alcanzables con el dedo; no se usa selector de confirmación.
+- **Responsive:** en pantallas estrechas se reduce el tamaño máximo de celda; el canal de pared se mantiene visible, aumenta a `clamp(7px, 2vmin, 11px)` y todas las pistas legales quedan visibles mientras los botones H/V inferiores fijan qué orientación se puede colocar. Los botones miden 56 px y usan el color de ficha del usuario. El área táctil se amplía con `--wall-touch-radius` sin tapar las casillas de movimiento, y el tablero se ajusta al ancho del contenedor sin scroll lateral.
 
 ### 7.7 Temporizador dinámico (30 s / 15 s)
 
@@ -1257,8 +1265,10 @@ Notas:
 | `--control-min` | 44 px | Altura mínima de controles. |
 | `--touch-min` | 44 px | Objetivo táctil mínimo. |
 | `--board-gap` | 2 px | Gap visual entre celdas. |
-| `--wall-thickness` | `clamp(6px, 1vmin, 10px)` | Grosor de canales y paredes. |
-| `--wall-hit-radius` | `3px` / `4px` en móvil | Radio extra de captura de pistas y anclas. |
+| `--wall-thickness` | `clamp(6px, 1vmin, 10px)` / `clamp(7px, 2vmin, 11px)` en móvil | Grosor de canales y paredes. |
+| `--wall-hit-radius` | `3px` / `5px` en móvil | Radio extra de captura de pistas y anclas. |
+| `--wall-touch-radius` | `0px` / `12px` en móvil | Captura táctil ampliada alrededor de la pista con modo pared activo. |
+| `--wall-mode-size` | `—` / `56px` en móvil | Tamaño de los botones H/V de orientación de pared. |
 | `--cell-size` | fórmula §10.7 | Lado de celda. |
 | `--board-size` | 8..16 | Número de celdas por lado. |
 
@@ -1290,12 +1300,15 @@ Dimensiones de referencia desktop:
 
 @media (max-width: 767px) {
   :root {
-    --wall-thickness: clamp(5px, 1.2vmin, 8px);
+    --wall-thickness: clamp(7px, 2vmin, 11px);
+    --wall-hit-radius: 5px;
+    --wall-touch-radius: 12px;
+    --wall-mode-size: 56px;
   }
   .board {
     --board-available: min(
-      calc(100vw - 2 * var(--space-3)),
-      calc(100dvh - var(--site-header-height) - 2 * var(--space-2) - 2 * var(--space-1))
+      100%,
+      calc(100dvh - var(--site-header-height) - 2 * var(--space-2) - 2 * var(--space-1) - var(--wall-mode-size) - var(--space-4))
     );
     --cell-size: clamp(
       12px,
@@ -1314,10 +1327,10 @@ Notas de implementación:
   - size 8: celda ≈ 56.7 px, tablero ≈ 512 px.
   - size 12: celda ≈ 35.1 px, tablero ≈ 512 px.
   - size 16: celda ≈ 23.8 px, tablero ≈ 512 px.
-- En móvil de 390 px: `--board-available` ≈ 334 px (según barras). Con pared de 5 px:
-  - size 16: celda ≈ 16 px, tablero ≈ 334 px.
-  - size 8: celda ≈ 36.7 px, tablero ≈ 334 px.
-- En 320 px: si no cabe, el contenedor del tablero permite scroll.
+- En móvil de 390 px: `--board-available` ≈ 358 px (`100%` del contenido de `.board-frame`, ya descontados los paddings). Con pared de ≈ 7.8 px:
+  - size 16: celda ≈ 14.1 px, tablero ≈ 358 px.
+  - size 8: celda ≈ 36.0 px, tablero ≈ 358 px.
+- En móvil el tablero se ajusta al `100%` del contenedor y `overflow-x` queda oculto en `.board-frame`, de modo que no aparece scroll lateral.
 - El `aside` nunca reduce la celda por debajo del mínimo; en ese caso, el panel se colapsa (tablet/móvil) antes que encoger el tablero.
 
 ### 10.8 Tabla de tokens CSS
@@ -1390,8 +1403,10 @@ Notas de implementación:
 | `--control-min` | `44px` | Tamaño. |
 | `--touch-min` | `44px` | Tamaño. |
 | `--board-gap` | `2px` | Tablero. |
-| `--wall-thickness` | `clamp(6px, 1vmin, 10px)` | Tablero. |
-| `--wall-hit-radius` | `3px` / `4px` en móvil | Radio extra de captura de paredes. |
+| `--wall-thickness` | `clamp(6px, 1vmin, 10px)` / `clamp(7px, 2vmin, 11px)` en móvil | Tablero. |
+| `--wall-hit-radius` | `3px` / `5px` en móvil | Radio extra de captura de paredes. |
+| `--wall-touch-radius` | `0px` / `12px` en móvil | Captura táctil ampliada con modo pared. |
+| `--wall-mode-size` | `—` / `56px` en móvil | Botones H/V de pared. |
 | `--cell-size` | fórmula §10.7 | Tablero. |
 | `--board-size` | `8..16` | Tablero. |
 | `--player-color` | `var(--color-player-N)` | Contexto local. |
