@@ -1993,26 +1993,14 @@ body[data-screen="game"] .app-main {
   outline-offset: 2px;
 }
 
-/* Pistas legales de pared */
+/* Pistas legales de pared: se mantienen en el DOM para la captura de puntero,
+   pero no se pintan; solo el preview muestra la pared que se va a colocar. */
 .board__hints {
   display: contents;
 }
 
 .board__wall-hint {
-  z-index: 3;
-  border: 1px dashed color-mix(in srgb, var(--turn-color) 45%, transparent);
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--turn-color) 16%, transparent);
-  cursor: pointer;
   pointer-events: none;
-  transition:
-    background-color var(--transition-fast),
-    box-shadow var(--transition-fast);
-}
-
-.board__wall-hint.is-hovered {
-  background: color-mix(in srgb, var(--turn-color) 30%, transparent);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--turn-color) 55%, transparent);
 }
 
 .board__wall-hint--H {
@@ -3267,8 +3255,8 @@ html[data-theme="dark"][data-contrast="on"] {
   :root {
     --site-header-height: 56px;
     --panel-width: 100%;
-    --board-gap: 3px;
-    --wall-thickness: clamp(7px, 2vmin, 11px);
+    --board-gap: 2px;
+    --wall-thickness: clamp(4px, 1.1vmin, 7px);
     --wall-hit-radius: 5px;
     --wall-touch-radius: 12px;
     --wall-mode-size: 56px;

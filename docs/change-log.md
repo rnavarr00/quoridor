@@ -481,3 +481,12 @@ Los archivos de texto usan finales de lÃ­nea LF.
   - [ ] Verificar en navegador que el pie desaparece en crear, unirse, local, cola y lobby, y que no queda espacio reservado.
   - [ ] Verificar que crear sala y partida local arrancan con tablero 8 y que el lobby vuelve a 8 al restablecer.
   - [ ] Probar “Aleatorizar” repetidamente en ambas pantallas y confirmar que no cambia jugadores, nombres ni colores.
+
+## 2026-12-11 - Paredes más finas en móvil y sin pistas pasivas
+
+- **Petición:** en móvil, hacer las paredes visualmente más estrechas porque ocupaban demasiado y dejaban demasiada separación entre casillas; y dejar de mostrar todas las paredes posibles en el turno, de modo que solo se vea la pared que se está a punto de colocar al pasar el ratón o el dedo.
+- **Solución/respuesta:** en la media query móvil de `public/css/styles.css` se reduce `--wall-thickness` a `clamp(4px, 1.1vmin, 7px)` y `--board-gap` a `2px`, con lo que el canal pasa de ≈ 7,8 px a ≈ 4,3 px en un móvil de 390 px y las celdas ganan tamaño. `.board__wall-hint` deja de pintar borde y fondo y se elimina su estado `.is-hovered`; las pistas siguen en el DOM con `pointer-events: none` porque `findHintNearPointer()` usa sus rectángulos, pero en reposo no se ve ninguna. El único indicador es ahora `.board__wall-preview`, que sigue apareciendo con el color del jugador al apuntar, arrastrar el dedo o enfocar un ancla. Se actualizó `docs/ui.md` (interacción de paredes, responsive, tablas de tokens, ejemplos de tamaño de celda y checklist QA), incluida la corrección de los valores documentados de `--board-gap` y del radio de captura móvil. `npm test` pasa 62/62, `npm run check`, `git diff --check` y la comprobación de CR (0) pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en móvil que el canal de pared y la separación entre casillas se ven más finos, sin perder precisión al tocar.
+  - [ ] Verificar que en reposo no aparece ninguna pared coloreada y que el preview solo se muestra al apuntar, arrastrar o enfocar un ancla legal.
+  - [ ] Comprobar que colocar paredes sigue funcionando con ratón, táctil y teclado en tableros 8 y 16.
