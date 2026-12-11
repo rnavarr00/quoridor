@@ -249,12 +249,13 @@ Reconexión (en cualquier pantalla de sala):
 
 Una sola vista, sin scroll en escritorio y tablet ancha:
 
-- **Izquierda (≈55–60 %):** título en dos líneas, subtítulo breve, alias, preferencias de color y cuatro acciones en cuadrícula 2×2.
+- **Izquierda (≈55–60 %):** título en dos líneas, subtítulo breve, alias, preferencias de color y cuatro acciones en cuadrícula 2×2; “Partida casual” y “Partida local” quedan en la columna izquierda, y “Crear partida” y “Unirse a partida” juntas en la derecha.
 - **Derecha (≈40–45 %):** ilustración decorativa de tablero (`aria-hidden="true"`), sin interacción ni estado de partida.
 - `body[data-screen="home"]` oculta el pie y ajusta `app-main` para que el contenido quepa en el viewport.
 - ≥768 px: dos columnas; <768 px: una columna con el tablero arriba y reducido. Con altura ≤700 px se oculta el subtítulo; si además el ancho es <768 px y la altura ≤620 px, se oculta el tablero.
 - `#howto-panel` es un desplegable flotante dentro de `.home__help`; no reserva espacio en el layout y se pinta por encima del contenido.
 - Los textos auxiliares de alias y de color se han retirado; la validación de alias se muestra solo en `#alias-error`.
+- El panel izquierdo respira: `.color-preferences` separa el alias de los colores con `--space-4`, y `.home__actions` añade `--space-4` por encima de la cuadrícula de acciones.
 
 ```html
 <main id="main-content" class="app-main">
@@ -290,8 +291,8 @@ Una sola vista, sin scroll en escritorio y tablet ancha:
         <div class="home__actions" role="group" aria-label="Acciones principales">
           <button class="button button--primary" type="button" data-home-action="casual" disabled>Partida casual</button>
           <button class="button button--secondary" type="button" data-home-action="create" disabled>Crear partida</button>
-          <button class="button button--secondary" type="button" data-home-action="join" disabled>Unirse a partida</button>
           <button class="button button--ghost" type="button" data-home-action="local" disabled>Partida local</button>
+          <button class="button button--secondary" type="button" data-home-action="join" disabled>Unirse a partida</button>
         </div>
 
         <div class="home__help">
@@ -315,7 +316,7 @@ Una sola vista, sin scroll en escritorio y tablet ancha:
 </main>
 ```
 
-El bloque resume la estructura real. Los botones incluyen `type="button"`, el alias usa `#alias-form` y el panel es un `div#howto-panel`. El logo SVG y los iconos SVG son **Fuera de v1**; el tablero de la derecha es puramente decorativo.
+El bloque resume la estructura real. Los botones incluyen `type="button"`, el alias usa `#alias-form` y el panel es un `div#howto-panel`. Los botones de acción no llevan icono; el logo SVG es **Fuera de v1** y el tablero de la derecha es puramente decorativo.
 
 El selector de tema vive en la cabecera (`<header class="site-header">`), disponible en todas las pantallas, con dos botones icono: `☀` para modo claro y `☾` para modo oscuro. El grupo lleva `role="group"` y `aria-label="Tema de color"`; cada botón tiene su propio `aria-label`, `title` y `aria-pressed`, y el seleccionado se resalta con `.theme-setting .icon-button[aria-pressed="true"]`. `ui.applyPrefs()` aplica `data-theme="dark"|"light"` en `<html>` y actualiza el `meta[name="theme-color"]`, de modo que el tema elegido se mantiene tras recargar.
 
@@ -363,17 +364,18 @@ Comportamiento:
 
 ### 3.3 Cuatro acciones
 
-| Botón | Texto | Jerarquía visual | Icono | Estado |
-|---|---|---|---|---|
-| Casual | “Partida casual” | Primario relleno (`--color-accent`). | Glifo `⚡` en `.button__icon`; SVG 20 px: **Fuera de v1**. | Habilitado solo con alias válido. |
-| Crear | “Crear partida” | Secundario con borde de acento. | Glifo `＋` en `.button__icon`; SVG 20 px: **Fuera de v1**. | Habilitado solo con alias válido. |
-| Unirse | “Unirse a partida” | Secundario neutro. | Glifo `→` en `.button__icon`. | Habilitado solo con alias válido. |
-| Local | “Partida local” | Terciario/texto. | Glifo `◍` en `.button__icon`. | Habilitado solo con alias válido. |
+| Botón | Texto | Jerarquía visual | Estado |
+|---|---|---|---|
+| Casual | “Partida casual” | Primario relleno (`--color-accent`). | Habilitado solo con alias válido. |
+| Crear | “Crear partida” | Secundario con borde de acento. | Habilitado solo con alias válido. |
+| Local | “Partida local” | Terciario/texto. | Habilitado solo con alias válido. |
+| Unirse | “Unirse a partida” | Secundario neutro. | Habilitado solo con alias válido. |
 
-- Todos: altura mínima 44 px, ancho completo de su celda en la cuadrícula 2×2, texto alineado a la izquierda con icono a la izquierda, `:hover`, `:focus-visible`, `:active`.
+- Todos: altura mínima 44 px, ancho completo de su celda en la cuadrícula 2×2, texto centrado y sin icono, `:hover`, `:focus-visible`, `:active`.
+- La cuadrícula 2×2 coloca “Partida casual” y “Partida local” en la columna izquierda, y “Crear partida” y “Unirse a partida” juntas en la derecha.
 - Deshabilitados: `disabled`, opacidad 0.55, cursor `not-allowed`, sin sombra; el motivo se explica una sola vez bajo el campo.
 - Al pulsar Enter en el alias válido, el foco pasa al primer botón habilitado; no se envía ninguna acción automáticamente.
-- No usar emojis como iconos funcionales. Los glifos presentes en el HTML se consideran decorativos y `aria-hidden`; sustituirlos por SVG queda **Fuera de v1**.
+- No usar emojis ni glifos decorativos dentro de los botones de acción.
 
 ### 3.4 Preferencias de color
 

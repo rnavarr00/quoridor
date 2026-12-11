@@ -490,3 +490,11 @@ Los archivos de texto usan finales de lÃ­nea LF.
   - [ ] Verificar en móvil que el canal de pared y la separación entre casillas se ven más finos, sin perder precisión al tocar.
   - [ ] Verificar que en reposo no aparece ninguna pared coloreada y que el preview solo se muestra al apuntar, arrastrar o enfocar un ancla legal.
   - [ ] Comprobar que colocar paredes sigue funcionando con ratón, táctil y teclado en tableros 8 y 16.
+
+## 2026-12-11 - Botones de inicio sin iconos y panel izquierdo más ordenado
+
+- **Petición:** quitar los iconos de los botones de la pantalla inicial; dejar “Crear partida” y “Unirse a partida” juntos en vertical en la columna derecha; centrar el texto de los botones; y separar mejor alias, colores y botones en la barra izquierda.
+- **Solución/respuesta:** se eliminaron los cuatro `<span class="button__icon">` de `public/index.html` y la regla `.button__icon` de `public/css/styles.css`. En `.home__actions` se reordenó el HTML a casual, crear, local y unirse para que la cuadrícula 2×2 deje “Partida casual” y “Partida local” en la columna izquierda y “Crear partida” y “Unirse a partida” juntas en la derecha. Los botones pasan de `justify-content: flex-start`/`text-align: start` a centrado, y el panel gana aire con `--space-4` entre alias y colores (`.color-preferences`) y entre colores y acciones (margen superior de `.home__actions`). Se actualizó `docs/ui.md`. `npm test` pasa 62/62, `npm run check`, `git diff --check` y la comprobación de CR (0) pasan.
+- **Tareas derivadas:**
+  - [ ] Verificar en escritorio que crear y unirse quedan apilados a la derecha, con casual y local a la izquierda, y el texto centrado.
+  - [ ] Verificar en móvil que la cuadrícula 2×2 se mantiene legible y que los nuevos espaciados no obligan a hacer scroll incómodo.
